@@ -945,6 +945,66 @@ describe("C148 the corrections' writer at its own layer, one case per row", () =
     );
     expect(row).toMatchObject({ action: "merge", a: "projeto atlas", b: "projeto zeuz", name: null });
   });
+
+  it("C151 accept of a suggestion with mergeWith against an active separate of the same pair is correction_conflict; with the separate undone it is written", () => {
+    world.ctx.db
+      .prepare(
+        "INSERT INTO entity_overrides (action, a, b, name, created_at) VALUES ('separate', ?, ?, NULL, 1)",
+      )
+      .run("projeto atlas", "projeto zeuz");
+    const suggestion = (): SuggestionChoice => ({
+      kind: "projeto",
+      name: "Projeto Zeuz",
+      norm: "projeto zeuz",
+      aliases: [],
+      mergeWith: ATLAS,
+    });
+    expect(reason(() => write({ action: "accept", suggestion: "s:0" }, suggestion))).toBe(
+      "correction_conflict",
+    );
+    world.ctx.db.prepare("UPDATE entity_overrides SET undone_at = 5").run();
+    expect(write({ action: "accept", suggestion: "s:0" }, suggestion)).toMatchObject({
+      action: "merge",
+      a: "projeto atlas",
+      b: "projeto zeuz",
+    });
+  });
+
+  it("C151 merge of two names that already read as one entity is validation, and nothing more is written", () => {
+    write({ action: "merge", key: ATLAS, other: ZEUS });
+    expect(reason(() => write({ action: "merge", key: ATLAS, other: ZEUS }))).toBe("validation");
+    expect(reason(() => write({ action: "merge", key: ZEUS, other: ATLAS }))).toBe("validation");
+    expect(readCorrections(world.ctx.db)).toHaveLength(1);
+  });
+
+  it("C151 rename with a blank name, and with only spaces, is validation", () => {
+    expect(reason(() => write({ action: "rename", key: ATLAS, name: "" }))).toBe("validation");
+    expect(reason(() => write({ action: "rename", key: ATLAS, name: "   " }))).toBe("validation");
+    expect(reason(() => write({ action: "rename", key: ATLAS }))).toBe("validation");
+    expect(readCorrections(world.ctx.db)).toEqual([]);
+  });
+
+  it("C151 rename with a name is written trimmed: the shown name changes and the key does not", () => {
+    const row = write({ action: "rename", key: ATLAS, name: "  Atlas Novo  " });
+    expect(row).toMatchObject({ action: "rename", a: "projeto atlas", name: "Atlas Novo" });
+    const after = view();
+    expect(after.byKey.get(ATLAS)).toMatchObject({ key: ATLAS, name: "Atlas Novo" });
+    expect(after.entities.map((e) => e.key).sort()).toEqual(["tag:cliente x", ATLAS, ZEUS].sort());
+  });
+
+  it("C151 an unknown key is not_found, and so is an unknown other, one case each", () => {
+    for (const action of ["merge", "separate", "rename", "ignore"] as const)
+      expect(
+        reason(() => write({ action, key: "tag:nao existe", other: ZEUS, name: "x" })),
+        `key of ${action}`,
+      ).toBe("not_found");
+    for (const action of ["merge", "separate"] as const)
+      expect(
+        reason(() => write({ action, key: ATLAS, other: "tag:nao existe" })),
+        `other of ${action}`,
+      ).toBe("not_found");
+    expect(readCorrections(world.ctx.db)).toEqual([]);
+  });
 });
 
 describe("C150 an add read only through its alias is built from the alias as written", () => {

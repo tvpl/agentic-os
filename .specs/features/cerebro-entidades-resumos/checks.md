@@ -1647,3 +1647,9 @@ Status of batch F4 (C150-C151, the round 3 fixes):
 name>`, Landing 2b), so no Landing row: a key already differs between audiences when a home note is hidden. This reverses
   F3's decision (a) on the shown name and keeps the rest of it. The old `entities.ts` in a scratch worktree fails 7 of the 8
   cases (the owner's control case passes). Proofs: `entidades.access` (C150 2), `entidades.layer` (C150 5), `entidades.mcp` (C150 1)
+- C151, the writer's missing rows at its own layer: closed. No code changed. `writeCorrection` over the test home's database and an
+  owner view: `accept` with `mergeWith` against an active `separate` of the pair (`correction_conflict`, written once the
+  separate is undone); `merge` of two names already one entity, in either order (`validation`, nothing more written); a
+  `rename` with an empty, spaces-only or missing name (`validation`); a written `rename` (trimmed, the shown name changes
+  and the key does not); an unknown `key` (for each action that takes one) and an unknown `other` (`not_found`). Proof:
+  `entidades.layer` (C151 5)
