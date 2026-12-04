@@ -4,7 +4,7 @@ Profile: ui
 Plan: `.specs/features/cerebro-entidades-resumos/plan.md`
 Design: `.specs/features/cerebro-entidades-resumos/design.md` (binding for the screens of S6, S7 and the S8 section)
 
-151 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C151 of `## Correções da rodada 3`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
+152 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C152 of `## Correções da rodada 3`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
 owner on 24/11/2026 and S8 approved the same day (AD-054)
 
 The plan's slices are kept: S1-S5 and S8 are the core and the API, "Cross-cutting, API" holds what every new or changed route
@@ -901,6 +901,16 @@ reason alone (L-039): `accept` of a suggestion with `mergeWith` against an activ
 with only spaces) → `validation`; `rename` with a name → written, the shown name changes and the key does not; an unknown
 `key` and an unknown `other` → `not_found`, one case each (round 3 gap 2, Test policy row 1; C26, C27, C148)
 Proof: `npx vitest run tests/entidades.layer.test.ts -t "C151 "`
+
+**C152** - A `rename` names an entity to a non-owner only when the audience reads a mention of the renamed name, for the three
+non-owner audiences (device, run `rc_`, `mcp`): with the owner's `rename` of `projeto sigilo` (a name only files hidden from the
+audience hold) to `Sigilo Alpha` and then a `merge` of `ana souza` with `projeto sigilo`, the audience's entity `perfil:ana
+souza` keeps the name it reads (`Ana Souza`), in the list, in the detail and in the MCP tools; the text `Sigilo Alpha` is in no
+`name`, `aliases` or `corrections[]` of any answer; a `rename` of a name the audience does read applies as before; for the owner
+the rename applies; at the layer, `computeEntities` with `mentionedAddsOnly` applies a `rename` only when its norm has a row in
+the audience's own rows (round 3 sweep, the fifth sibling of C134, C146, C147 and C150; AC 33)
+Proof: `npx vitest run tests/entidades.access.test.ts -t "C152 "`
+Proof: `npx vitest run tests/entidades.layer.test.ts -t "C152 "`
 
 Readings of round 1's lower-weight notes, settled by the orchestrator (for the owner's screen session, `STATE.md`, Perguntas ao
 dono): the stale sentence and the row follow the table's template and have no singular form ("1 fontes mudaram"); the off state of
