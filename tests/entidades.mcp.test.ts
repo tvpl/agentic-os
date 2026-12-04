@@ -671,3 +671,32 @@ describe("C150 the tools name an add only as its audience reads it", () => {
     });
   });
 });
+
+describe("C153 the tools never name the title of a hidden note a readable note links to", () => {
+  it("C153 entities and entity for mcp, with the target hidden from agents: No entity matched. and Entity not found; the owner reads the title", async () => {
+    await fresh(async (w) => {
+      const hidden = path.join(w.root, "sigilo");
+      w.put(path.join(w.root, "a.md"), "# A\n\nFalei com [[maria]] hoje.\nnotas #aberta\n");
+      w.put(path.join(hidden, "maria.md"), "---\ntype: profile\ntitle: Maria Secreta\n---\nficha fechada.\n");
+      w.update((s) => {
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "read" }];
+      });
+      await w.index();
+      const owner = await w.call("GET", "/api/memory/entities?q=maria");
+      expect(owner.body.items.map((e: Json) => e.key)).toEqual(["perfil:maria secreta"]);
+      expect(await w.mcp("entities", { query: "maria" })).toEqual({
+        text: "No entity matched.",
+        isError: false,
+      });
+      expect(await w.mcp("entity", { name: "Maria Secreta" })).toEqual({
+        text: "Entity not found: Maria Secreta",
+        isError: true,
+      });
+      expect(await w.mcp("entity", { key: "perfil:maria secreta" })).toEqual({
+        text: "Entity not found: perfil:maria secreta",
+        isError: true,
+      });
+      expect((await w.mcp("entities", {})).text).not.toMatch(/maria|secreta/i);
+    });
+  });
+});

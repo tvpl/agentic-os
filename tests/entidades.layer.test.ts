@@ -13,6 +13,7 @@ import {
   nameCandidates,
   activeCorrections,
   nameSignature,
+  readableRows,
   readCorrections,
   writeCorrection,
   type SuggestionChoice,
@@ -530,9 +531,9 @@ describe("C133 the nome rows of an add that is not active are ignored at read", 
     const rows = [nome(1, "perfil", "Bruno Lima"), nome(2, "perfil", "Bruno")];
     const corrections = [{ ...add(1, "perfil", ["Bruno"]), undoneAt: 9 }, add(2, "projeto", ["Bruno"])];
     expect(liveMentions(rows, corrections)).toEqual([]);
-    expect(computeEntities(rows, corrections).map((e) => [e.key, e.kind, e.mentions])).toEqual([
-      ["projeto:bruno lima", "projeto", 0],
-    ]);
+    expect(
+      computeEntities(rows, corrections, { owner: true }).map((e) => [e.key, e.kind, e.mentions]),
+    ).toEqual([["projeto:bruno lima", "projeto", 0]]);
   });
 });
 
@@ -696,9 +697,9 @@ describe("C139 the corrections at their own layer, one case per row", () => {
       JSON.stringify({ kind: "projeto", aliases: ["Bruno", "B. Lima"] }),
       "Bruno Lima",
     );
-    expect(computeEntities([], [add]).map((e) => [e.key, e.kind, e.name, e.aliases, e.files])).toEqual([
-      ["projeto:bruno lima", "projeto", "Bruno Lima", ["B. Lima", "Bruno"], 0],
-    ]);
+    expect(
+      computeEntities([], [add], { owner: true }).map((e) => [e.key, e.kind, e.name, e.aliases, e.files]),
+    ).toEqual([["projeto:bruno lima", "projeto", "Bruno Lima", ["B. Lima", "Bruno"], 0]]);
   });
 
   it("C139 reject changes no entity", () => {
@@ -782,10 +783,10 @@ describe("C147 an add is listed to an audience only through mentions it reads", 
   const add = (aliases: string[] = ["Sigilo X"]) =>
     correction(1, "add", "projeto sigilo", JSON.stringify({ kind: "projeto", aliases }), "Projeto Sigilo");
   const nome = (src: number, name: string) => mention(src, "nome", "projeto", name);
-  const reads = { mentionedAddsOnly: true };
+  const reads = {};
 
   it("C147 the owner lists an add with no mention (files 0, its aliases); an audience's rows with none drop it", () => {
-    const owner = computeEntities([], [add()]);
+    const owner = computeEntities([], [add()], { owner: true });
     expect(owner.map((e) => [e.key, e.files, e.aliases])).toEqual([
       ["projeto:projeto sigilo", 0, ["Sigilo X"]],
     ]);
@@ -806,7 +807,7 @@ describe("C147 an add is listed to an audience only through mentions it reads", 
   it("C147 an add no mention backs does not rename or retype a visible entity the owner merged it into", () => {
     const rows = [mention(1, "tag", "tag", "aberta")];
     const merged = [add(), correction(2, "merge", "aberta", "projeto sigilo")];
-    const owner = computeEntities(rows, merged);
+    const owner = computeEntities(rows, merged, { owner: true });
     expect(owner.map((e) => [e.key, e.kind, e.name])).toEqual([
       ["projeto:projeto sigilo", "projeto", "Projeto Sigilo"],
     ]);
@@ -1016,7 +1017,7 @@ describe("C150 an add read only through its alias is built from the alias as wri
     "Projeto Sigilo",
   );
   const alias = mention(2, "nome", "projeto", "Sigilo X");
-  const reads = { mentionedAddsOnly: true };
+  const reads = {};
   const brief = (rows: MentionRow[], options = {}) =>
     computeEntities(rows, [add], options).map((e) => ({
       key: e.key,
@@ -1027,7 +1028,7 @@ describe("C150 an add read only through its alias is built from the alias as wri
     }));
 
   it("C150 the owner reads it under the add's name with Sigilo X as an alias, whichever rows there are", () => {
-    expect(brief([alias])).toEqual([
+    expect(brief([alias], { owner: true })).toEqual([
       {
         key: "projeto:projeto sigilo",
         name: "Projeto Sigilo",
@@ -1082,7 +1083,7 @@ describe("C150 an add read only through its alias is built from the alias as wri
 });
 
 describe("C152 a rename names an entity to a non-owner only when the audience reads the renamed name", () => {
-  const reads = { mentionedAddsOnly: true };
+  const reads = {};
   const rename = (id: number, norm: string, name: string) => correction(id, "rename", norm, null, name);
   const rows = [mention(1, "nota", "perfil", "Ana Souza")];
   const summary = (corrections: CorrectionRow[], options = {}) =>
@@ -1093,7 +1094,9 @@ describe("C152 a rename names an entity to a non-owner only when the audience re
   ];
 
   it("C152 the owner's rename of a hidden name, merged into a visible entity, names it for the owner", () => {
-    const owner = computeEntities([...rows, mention(2, "tag", "tag", "projeto sigilo")], hiddenRename);
+    const owner = computeEntities([...rows, mention(2, "tag", "tag", "projeto sigilo")], hiddenRename, {
+      owner: true,
+    });
     expect(owner.map((e) => [e.key, e.name, e.aliases])).toEqual([
       ["perfil:ana souza", "Sigilo Alpha", ["projeto sigilo"]],
     ]);
@@ -1125,5 +1128,32 @@ describe("C152 a rename names an entity to a non-owner only when the audience re
       correction(3, "merge", "ana souza", "projeto sigilo"),
     ];
     expect(summary(corrections, reads).map((e) => e[1])).toEqual(["Ana S."]);
+  });
+});
+
+describe("C153 a link row counts for a non-owner only through a name a readable home note carries", () => {
+  const link = mention(1, "link", "perfil", "Maria Secreta");
+  const home = mention(2, "nota", "perfil", "Maria Secreta");
+  const summary = (rows: MentionRow[], options = {}) =>
+    computeEntities(rows, [], options).map((e) => [e.key, e.name, e.files]);
+
+  it("C153 the owner reads the entity under the title the link row carries", () => {
+    expect(summary([link], { owner: true })).toEqual([["perfil:maria secreta", "Maria Secreta", 1]]);
+  });
+
+  it("C153 an audience whose rows hold only the link row (the target is out of its reach) lists nothing, and the default is that audience", () => {
+    expect(summary([link])).toEqual([]);
+    expect(summary([link, mention(3, "tag", "tag", "aberta")]).map((e) => e[0])).toEqual(["tag:aberta"]);
+    expect(readableRows([link], true)).toEqual([]);
+    expect(readableRows([link], false)).toEqual([link]);
+  });
+
+  it("C153 an audience that reads the target (its nota row) lists the entity with the link counted", () => {
+    expect(summary([link, home])).toEqual([["perfil:maria secreta", "Maria Secreta", 2]]);
+  });
+
+  it("C153 a link row of one name does not borrow another's home note", () => {
+    const other = mention(2, "nota", "perfil", "Ana Souza");
+    expect(summary([link, other]).map((e) => e[0])).toEqual(["perfil:ana souza"]);
   });
 });

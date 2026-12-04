@@ -161,11 +161,12 @@ export interface DedupOptions {
   /** The signature of a norm (default `nameSignature`); a test gives fixed ones. */
   signature?: (norm: string) => Uint32Array;
   /**
-   * An audience other than the owner: an `add` counts only through a mention of its name or an alias in the rows, and its
-   * aliases only as those rows write them. The owner's accepted names are the owner's, and list with no mention.
-   * A `rename` counts only for a name the rows carry.
+   * The owner reads: an accepted name lists with no mention, a `rename` and a `link` row count whatever the rows carry. Left
+   * out, the reader is any other audience (a device, a run's `rc_`, `mcp`), which is the strict one: an `add` counts only
+   * through a mention of its name or an alias in the rows (its aliases as those rows write them), a `rename` only for a name
+   * the rows carry, and a `link` row only for a name a readable home note carries.
    */
-  mentionedAddsOnly?: boolean;
+  owner?: boolean;
 }
 
 /** An `add` correction's `b`: the kind and the aliases of the accepted entity (Landing 3a). */
@@ -260,6 +261,17 @@ export function liveMentions(rows: readonly MentionRow[], corrections: readonly 
 }
 
 /**
+ * The rows an audience other than the owner may count (`strict`): a `link` row names its target by the target's title, which
+ * was read from a note the audience may not read, so it counts only when a readable home note (`nota`) carries the same
+ * name (Landing 1a: the row's name is the target's). The owner's rows are all of them.
+ */
+export function readableRows(rows: readonly MentionRow[], strict: boolean): MentionRow[] {
+  if (!strict) return [...rows];
+  const homes = new Set(rows.filter((r) => r.proof === "nota").map((r) => r.norm));
+  return rows.filter((r) => r.proof !== "link" || homes.has(r.norm));
+}
+
+/**
  * The entities of a set of mentions and the owner's corrections (door 2, door 3): (0) the `nota` names of one file are
  * one entity (Landing 2b), and so are an `add` and its aliases; (1) the same norm is the same entity; (2) the gate; (3)
  * MinHash: an estimated Jaccard of 0.9 or more joins two names, unless a `separate` keeps them apart, and 0.7 to 0.9
@@ -271,7 +283,8 @@ export function computeEntities(
   corrections: readonly CorrectionRow[],
   options: DedupOptions = {},
 ): Entity[] {
-  const rows = liveMentions(allRows, corrections);
+  const strict = options.owner !== true;
+  const rows = readableRows(liveMentions(allRows, corrections), strict);
   const signature = options.signature ?? nameSignature;
   const active = activeCorrections(corrections);
   const uf = new UnionFind();
@@ -296,7 +309,7 @@ export function computeEntities(
     if (c.action !== "add") continue;
     const payload = addPayload(c.b);
     if (!payload) continue;
-    if (options.mentionedAddsOnly) {
+    if (strict) {
       // An audience that is not the owner reads the add through the names its own rows carry, as those rows write them: the
       // add's name, if it reads a mention of it, else the first alias it reads; never a name only the add holds.
       const read = [c.a, ...payload.aliases.map(entityNorm)].filter((n, i, all) => n !== "" && byNorm.has(n) && all.indexOf(n) === i);
@@ -342,7 +355,7 @@ export function computeEntities(
   const renames = new Map<string, string>();
   for (const c of active) {
     // A non-owner audience takes a rename only of a name its own rows carry: the owner's text about a hidden name is not theirs.
-    if (c.action === "rename" && c.name && (!options.mentionedAddsOnly || byNorm.has(c.a))) renames.set(uf.find(c.a), c.name);
+    if (c.action === "rename" && c.name && (!strict || byNorm.has(c.a))) renames.set(uf.find(c.a), c.name);
   }
 
   const out: Entity[] = [];
@@ -378,7 +391,7 @@ export function computeEntities(
       const names = (byNorm.get(norm) ?? []).map((m) => m.name);
       if (names.length > 0) aliasByNorm.set(norm, mostFrequent(names));
     }
-    for (const alias of options.mentionedAddsOnly ? [] : (add?.aliases ?? [])) {
+    for (const alias of strict ? [] : (add?.aliases ?? [])) {
       const norm = entityNorm(alias);
       if (norm !== "" && norm !== canonical && !aliasByNorm.has(norm)) aliasByNorm.set(norm, alias);
     }
@@ -530,20 +543,20 @@ export class EntityReader {
   }
 
   /** Work the view out from the index (no cache). */
-  compute(allow: Allow, mentionedAddsOnly = false): EntityView {
+  compute(allow: Allow, owner = false): EntityView {
     const corrections = readCorrections(this.db);
-    const rows = liveMentions(readMentions(this.db, allow), corrections);
-    const entities = computeEntities(rows, corrections, { mentionedAddsOnly });
+    const rows = readableRows(liveMentions(readMentions(this.db, allow), corrections), !owner);
+    const entities = computeEntities(rows, corrections, { owner });
     const byNorm = new Map<string, Entity>();
     for (const e of entities) for (const n of e.norms) byNorm.set(n, e);
     return { rows, corrections, entities, byKey: new Map(entities.map((e) => [e.key, e])), byNorm };
   }
 
-  /** The view of `audience` (a key that names who reads and what is hidden from them); `mentionedAddsOnly` for any but the owner. */
-  read(audience: string, allow: Allow, mentionedAddsOnly = false): EntityView {
+  /** The view of `audience` (a key that names who reads and what is hidden from them); `owner` only for the owner's. */
+  read(audience: string, allow: Allow, owner = false): EntityView {
     const cached = this.cache.get(audience);
     if (cached) return cached;
-    const view = this.compute(allow, mentionedAddsOnly);
+    const view = this.compute(allow, owner);
     this.cache.set(audience, view);
     return view;
   }

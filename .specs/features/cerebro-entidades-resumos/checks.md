@@ -1775,3 +1775,19 @@ bundle:check` exit 0; both `Proof:` lines of C152 pass run alone and run only it
   (a rename counts for a non-owner only when its norm has a row in the audience's rows), under the existing option. The sweep
   of every other place an owner's text about a hidden name could reach a non-owner found nothing more to fix (see the report).
 - **Abandoned:** nothing.
+
+Status of batch F6 (C153-C160, the round 4 fixes and the canary sweep):
+
+- C160 was built first and run against the code at `463ab33`: it found the two leaks of round 4 (the `link` row's title, the
+  summaries' context name) and three the verifier had not: the hidden **area** of an indexed folder in `GET
+/api/memory/summaries` for a device, the entity named by that `link` title in the agents' batch `known` (a run's
+  `request.inputs` is readable by a device), and the rejected suggestion's norm in that same `known` (below, under C160).
+- C153, a `link` mention never writes a hidden target's title into a readable file's row: closed. The stored shape of a `link` row
+  is unchanged (no Landing row): the row's name is the target's title, read at index time over every file, and what changes is
+  what a non-owner counts. `readableRows` (used by the reader and by `computeEntities`) keeps a `link` row only when a readable
+  home note (`nota` row) carries the same norm; the owner's rows are all of them. The reader's flag is now `owner` and the
+  default is the strict reader (`computeEntities(rows, corrections)` reads as a non-owner; `{ owner: true }` for the owner;
+  the CLI's eval passes it), which also closes C159's flag half. Existing layer cases that asserted the owner's behaviour
+  (C133, C139, C147, C150, C152) now say `{ owner: true }`, no assertion dropped. The check with `readableRows` returning
+  every row (scratch worktree) fails 5 of the 7 new cases (the two controls pass). Proofs: `entidades.access` (C153 2),
+  `entidades.layer` (C153 4), `entidades.mcp` (C153 1)

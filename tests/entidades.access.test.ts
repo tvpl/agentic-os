@@ -692,3 +692,60 @@ describe("C152 a rename of a hidden name, by audience", () => {
     });
   });
 });
+
+describe("C153 a link to a hidden note, by audience", () => {
+  async function setup(w: MemoriaWorld, root: string, hide: "devices" | "agents") {
+    const hidden = path.join(root, "sigilo");
+    w.put(path.join(root, "a.md"), "# A\n\nFalei com [[maria]] hoje.\nnotas #aberta\n");
+    w.put(path.join(hidden, "maria.md"), "---\ntype: profile\ntitle: Maria Secreta\n---\nficha fechada.\n");
+    w.update((s) => {
+      s.folderAccess = [
+        {
+          path: hidden,
+          agents: hide === "agents" ? "hide" : "read",
+          devices: hide === "devices" ? "hide" : "read",
+        },
+      ];
+    });
+    await w.index();
+  }
+  const KEY = "perfil:maria secreta";
+
+  async function sees(w: MemoriaWorld, who: string, headers: Record<string, string>) {
+    const list = await w.call("GET", "/api/memory/entities?limit=200", undefined, headers);
+    expect(
+      list.body.items.map((e: Json) => e.key),
+      who,
+    ).toEqual(["tag:aberta"]);
+    const tag = await w.call("GET", `/api/memory/entities/${enc("tag:aberta")}`, undefined, headers);
+    expect(code(await w.call("GET", `/api/memory/entities/${enc(KEY)}`, undefined, headers)), who).toEqual([
+      404,
+      "not_found",
+    ]);
+    expect((await w.call("GET", "/api/memory/entities?q=maria", undefined, headers)).body.total, who).toBe(0);
+    expect(JSON.stringify([list.body, tag.body]), who).not.toMatch(/maria|secreta/i);
+  }
+
+  it("C153 a device: the entity of the hidden note's title is listed to nobody but the owner, and no answer carries Maria Secreta", async () => {
+    await fresh(async (w, root) => {
+      await setup(w, root, "devices");
+      const owner = await w.call("GET", "/api/memory/entities?limit=200");
+      expect(owner.body.items.map((e: Json) => [e.key, e.name, e.files])).toContainEqual([
+        KEY,
+        "Maria Secreta",
+        2,
+      ]);
+      await sees(w, "device", w.device(["content"]));
+    });
+  });
+
+  it("C153 a run's rc_ and the principal mcp, with the folder hidden from agents: the same; a device that reads the target lists it", async () => {
+    await fresh(async (w, root) => {
+      await setup(w, root, "agents");
+      await sees(w, "run", w.run("read_only").headers);
+      await sees(w, "mcp", mcpOf(w));
+      const device = await w.call("GET", "/api/memory/entities?limit=200", undefined, w.device(["content"]));
+      expect(device.body.items.map((e: Json) => e.key)).toContain(KEY);
+    });
+  });
+});

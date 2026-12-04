@@ -1655,7 +1655,8 @@ async function cmdEval(args: CliArgs): Promise<void> {
         local: ctx.localModels,
         // The owner's entities for the recall's graph, while it is on (cerebro-entidades-resumos, door 5).
         graph: {
-          coMentions: () => coMentionEdges(ctx.entities.read("owner", ctx.indexer.rowFilter()).entities),
+          coMentions: () =>
+            coMentionEdges(ctx.entities.read("owner", ctx.indexer.rowFilter(), true).entities),
         },
       },
       path.resolve(file),
