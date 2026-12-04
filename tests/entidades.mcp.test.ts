@@ -733,3 +733,45 @@ describe("C154 the tool summary names no context the caller cannot reach", () =>
     });
   });
 });
+
+describe("C157 a rename of a hidden-only name reaches no tool", () => {
+  it("C157 with the owner's rename of a name only a folder hidden from agents holds, merged into Ana Souza: entities and entity for mcp say Ana Souza and never Sigilo Alpha", async () => {
+    await fresh(async (w) => {
+      const hidden = path.join(w.root, "sigilo");
+      w.put(
+        path.join(w.root, "pessoas", "ana.md"),
+        "---\ntype: profile\ntitle: Ana Souza\n---\nficha aberta.\n",
+      );
+      w.put(path.join(hidden, "ata.md"), "Pauta do Projeto Sigilo.\n");
+      w.put(path.join(hidden, "plano.md"), "O Projeto Sigilo atrasou.\n");
+      w.update((s) => {
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "read" }];
+      });
+      await w.index();
+      const post = (body: Json) => w.call("POST", "/api/memory/entities/corrections", body);
+      expect(
+        (await post({ action: "rename", key: "termo:projeto sigilo", name: "Sigilo Alpha" })).status,
+      ).toBe(200);
+      expect(
+        (await post({ action: "merge", key: "perfil:ana souza", other: "termo:projeto sigilo" })).status,
+      ).toBe(200);
+      // the owner's entity reads the rename (the filter has something to hide)
+      expect(
+        (await w.call("GET", `/api/memory/entities/${encodeURIComponent("perfil:ana souza")}`)).body.name,
+      ).toBe("Sigilo Alpha");
+      expect(await w.mcp("entities", {})).toEqual({ text: "Ana Souza (perfil, 1 arquivos)", isError: false });
+      expect(await w.mcp("entities", { query: "sigilo" })).toEqual({
+        text: "No entity matched.",
+        isError: false,
+      });
+      const one = await w.mcp("entity", { name: "Ana Souza" });
+      expect(one.isError).toBe(false);
+      expect(one.text).toMatch(/^Ana Souza \(perfil\)/);
+      expect(one.text).not.toMatch(/sigilo/i);
+      expect(await w.mcp("entity", { name: "Sigilo Alpha" })).toEqual({
+        text: "Entity not found: Sigilo Alpha",
+        isError: true,
+      });
+    });
+  });
+});

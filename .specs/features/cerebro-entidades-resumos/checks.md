@@ -1801,3 +1801,11 @@ Status of batch F6 (C153-C160, the round 4 fixes and the canary sweep):
   no case. A summary whose newest run cited a file now hidden, and one now excluded, answer the owner the real reason with the
   path, and a device and `mcp` the redacted one, in the detail and in the list. With the redaction removed (scratch worktree)
   both cases fail. Proof: `resumos.routes` (C156 2)
+- C155, the writer's required fields: closed. No code changed. `undo` with no id, `accept` and `reject` with no suggestion, `merge`
+  with no key and `merge` with no other are each `validation` at the layer and `400 validation` over HTTP, and nothing is
+  written. Proofs: `entidades.layer` (C155 1), `entidades.corrections` (C155 1)
+- C157, C152's claim at the tools and C150's positive assertion: closed. No code changed. With the owner's `rename` of a name only a
+  folder hidden from agents holds, merged into Ana Souza, `entities` answers `Ana Souza (perfil, 1 arquivos)`, `entity` says
+  Ana Souza and never `Sigilo Alpha`, and `entity { name: "Sigilo Alpha" }` is `Entity not found` (with the rename filter
+  removed, in a scratch worktree, the case fails); the alias-only layer case asserts exactly one entity, `projeto:sigilo x`,
+  so an empty answer fails it. Proofs: `entidades.mcp` (C157 1), `entidades.layer` (C157 1)

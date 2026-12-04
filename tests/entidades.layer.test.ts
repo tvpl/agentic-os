@@ -1006,6 +1006,22 @@ describe("C148 the corrections' writer at its own layer, one case per row", () =
       ).toBe("not_found");
     expect(readCorrections(world.ctx.db)).toEqual([]);
   });
+
+  it("C155 undo with no id, accept with no suggestion, reject with no suggestion, merge with no key and merge with no other: each is validation, and nothing is written", () => {
+    const cases: Array<[string, Parameters<typeof writeCorrection>[2]]> = [
+      ["undo with no id", { action: "undo" }],
+      ["accept with no suggestion", { action: "accept" }],
+      ["reject with no suggestion", { action: "reject" }],
+      ["merge with no key", { action: "merge", other: ZEUS }],
+      ["merge with no other", { action: "merge", key: ATLAS }],
+    ];
+    for (const [what, input] of cases)
+      expect(
+        reason(() => write(input, () => null)),
+        what,
+      ).toBe("validation");
+    expect(readCorrections(world.ctx.db)).toEqual([]);
+  });
 });
 
 describe("C150 an add read only through its alias is built from the alias as written", () => {
@@ -1155,5 +1171,27 @@ describe("C153 a link row counts for a non-owner only through a name a readable 
   it("C153 a link row of one name does not borrow another's home note", () => {
     const other = mention(2, "nota", "perfil", "Ana Souza");
     expect(summary([link, other]).map((e) => e[0])).toEqual(["perfil:ana souza"]);
+  });
+});
+
+describe("C157 the alias-only entity is listed, so an empty answer fails", () => {
+  const add = correction(
+    1,
+    "add",
+    "projeto sigilo",
+    JSON.stringify({ kind: "projeto", aliases: ["Sigilo X"] }),
+    "Projeto Sigilo",
+  );
+
+  it("C157 an audience that reads only the alias lists exactly one entity, under Sigilo X (key projeto:sigilo x, files 1, no alias), and never an empty list", () => {
+    const listed = computeEntities([mention(2, "nome", "projeto", "Sigilo X")], [add]);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      key: "projeto:sigilo x",
+      name: "Sigilo X",
+      kind: "projeto",
+      files: 1,
+      aliases: [],
+    });
   });
 });

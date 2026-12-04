@@ -535,3 +535,24 @@ describe("C30 order and listing", () => {
     });
   });
 });
+
+describe("C155 the writer's required fields, at the boundary", () => {
+  it("C155 undo with no id, accept with no suggestion, reject with no suggestion, merge with no key and merge with no other are each 400 validation, and no correction is written", async () => {
+    await fresh(async (w) => {
+      const before = () =>
+        (w.ctx.db.prepare("SELECT COUNT(*) n FROM entity_overrides").get() as { n: number }).n;
+      const bodies: Array<[string, Json]> = [
+        ["undo with no id", { action: "undo" }],
+        ["accept with no suggestion", { action: "accept" }],
+        ["reject with no suggestion", { action: "reject" }],
+        ["merge with no key", { action: "merge", other: "termo:banco central" }],
+        ["merge with no other", { action: "merge", key: "termo:banco central" }],
+      ];
+      for (const [what, body] of bodies) {
+        const res = await correct(w, body);
+        expect([res.status, res.body?.error?.code], what).toEqual([400, "validation"]);
+      }
+      expect(before()).toBe(0);
+    });
+  });
+});
