@@ -598,3 +598,97 @@ describe("C150 an add read only through its alias, by audience", () => {
     });
   });
 });
+
+describe("C152 a rename of a hidden name, by audience", () => {
+  /** `Ana Souza` is a profile in the open; the term `Projeto Sigilo` is in two notes of a hidden folder only. */
+  async function setup(w: MemoriaWorld, root: string, hide: "devices" | "agents") {
+    const hidden = path.join(root, "sigilo");
+    w.put(path.join(root, "pessoas", "ana.md"), "---\ntype: profile\ntitle: Ana Souza\n---\nficha aberta.\n");
+    w.put(path.join(hidden, "ata.md"), "Pauta do Projeto Sigilo.\n");
+    w.put(path.join(hidden, "plano.md"), "O Projeto Sigilo atrasou.\n");
+    w.update((s) => {
+      s.folderAccess = [
+        {
+          path: hidden,
+          agents: hide === "agents" ? "hide" : "read",
+          devices: hide === "devices" ? "hide" : "read",
+        },
+      ];
+    });
+    await w.index();
+    const post = (body: Json) => w.call("POST", "/api/memory/entities/corrections", body);
+    expect((await post({ action: "rename", key: "termo:projeto sigilo", name: "Sigilo Alpha" })).status).toBe(
+      200,
+    );
+    const merged = await post({ action: "merge", key: "perfil:ana souza", other: "termo:projeto sigilo" });
+    expect(merged.status, JSON.stringify(merged.body)).toBe(200);
+  }
+
+  async function sees(w: MemoriaWorld, who: string, headers: Record<string, string>) {
+    const list = await w.call("GET", "/api/memory/entities?limit=200", undefined, headers);
+    expect(
+      list.body.items.map((e: Json) => [e.key, e.name]),
+      who,
+    ).toEqual([["perfil:ana souza", "Ana Souza"]]);
+    const one = await w.call("GET", `/api/memory/entities/${enc("perfil:ana souza")}`, undefined, headers);
+    expect(one.status, who).toBe(200);
+    expect(one.body.name, who).toBe("Ana Souza");
+    expect(
+      one.body.corrections.map((c: Json) => [c.action, c.names]),
+      who,
+    ).toEqual([["merge", ["ana souza"]]]);
+    expect(JSON.stringify([list.body, one.body]), who).not.toMatch(/sigilo/i);
+  }
+
+  it("C152 a device: the entity keeps the name Ana Souza, in the list and the detail, and Sigilo Alpha is in no answer; the owner's entity reads Sigilo Alpha", async () => {
+    await fresh(async (w, root) => {
+      await setup(w, root, "devices");
+      const owner = await w.call("GET", `/api/memory/entities/${enc("perfil:ana souza")}`);
+      expect(owner.body.name).toBe("Sigilo Alpha");
+      await sees(w, "device", w.device(["content"]));
+    });
+  });
+
+  it("C152 a run's rc_ and the principal mcp, with the folder hidden from agents: the same; a device that reads the folder reads Sigilo Alpha", async () => {
+    await fresh(async (w, root) => {
+      await setup(w, root, "agents");
+      await sees(w, "run", w.run("read_only").headers);
+      await sees(w, "mcp", mcpOf(w));
+      const device = await w.call(
+        "GET",
+        `/api/memory/entities/${enc("perfil:ana souza")}`,
+        undefined,
+        w.device(["content"]),
+      );
+      expect(device.body.name).toBe("Sigilo Alpha");
+    });
+  });
+
+  it("C152 a rename of the name the audience does read applies as before", async () => {
+    await fresh(async (w, root) => {
+      w.put(
+        path.join(root, "pessoas", "ana.md"),
+        "---\ntype: profile\ntitle: Ana Souza\n---\nficha aberta.\n",
+      );
+      await w.index();
+      const done = await w.call("POST", "/api/memory/entities/corrections", {
+        action: "rename",
+        key: "perfil:ana souza",
+        name: "Ana S.",
+      });
+      expect(done.status).toBe(200);
+      for (const [who, headers] of [
+        ["owner", w.owner()],
+        ["device", w.device(["content"])],
+        ["run", w.run("read_only").headers],
+        ["mcp", mcpOf(w)],
+      ] as const) {
+        const list = await w.call("GET", "/api/memory/entities", undefined, headers);
+        expect(
+          list.body.items.map((e: Json) => e.name),
+          who,
+        ).toEqual(["Ana S."]);
+      }
+    });
+  });
+});

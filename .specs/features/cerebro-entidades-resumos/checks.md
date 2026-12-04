@@ -1676,3 +1676,13 @@ typecheck`, `npm run lint` and `npm run bundle:check` exit 0; every `Proof:` lin
   of a name only hidden files hold, followed by a `merge` of it into a visible entity, still names that visible entity with the
   rename's text for a non-owner (`computeEntities` applies a rename by the root of its norm, whoever reads).
 - **Abandoned:** nothing.
+
+Status of batch F5 (C152, the round 3 sweep's leak):
+
+- C152, a `rename` names an entity to a non-owner only when the audience reads the renamed name: closed. `computeEntities`
+  applied a `rename` by the root of its norm, whoever reads, so the owner's `rename` of a name only hidden files hold (`projeto
+sigilo` to `Sigilo Alpha`) followed by a `merge` of it into a visible entity named that visible entity `Sigilo Alpha` for a
+  device, a run's `rc_` and `mcp`. With `mentionedAddsOnly` a `rename` counts only when its norm has a row in the audience's own
+  rows; the owner's view, and a rename of a name the audience reads, are unchanged (the flag's comment says so; its name still
+  says "adds", kept to touch no caller). The old `entities.ts` in a scratch worktree fails 4 of the 7 cases (the three controls
+  pass). Proofs: `entidades.access` (C152 3), `entidades.layer` (C152 4)

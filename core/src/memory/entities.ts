@@ -163,6 +163,7 @@ export interface DedupOptions {
   /**
    * An audience other than the owner: an `add` counts only through a mention of its name or an alias in the rows, and its
    * aliases only as those rows write them. The owner's accepted names are the owner's, and list with no mention.
+   * A `rename` counts only for a name the rows carry.
    */
   mentionedAddsOnly?: boolean;
 }
@@ -339,7 +340,10 @@ export function computeEntities(
   }
   const ignored = new Set(active.filter((c) => c.action === "ignore").map((c) => uf.find(c.a)));
   const renames = new Map<string, string>();
-  for (const c of active) if (c.action === "rename" && c.name) renames.set(uf.find(c.a), c.name);
+  for (const c of active) {
+    // A non-owner audience takes a rename only of a name its own rows carry: the owner's text about a hidden name is not theirs.
+    if (c.action === "rename" && c.name && (!options.mentionedAddsOnly || byNorm.has(c.a))) renames.set(uf.find(c.a), c.name);
+  }
 
   const out: Entity[] = [];
   const keyOfRoot = new Map<string, { key: string; name: string }>();

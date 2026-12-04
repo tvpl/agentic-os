@@ -1080,3 +1080,50 @@ describe("C150 an add read only through its alias is built from the alias as wri
     expect(JSON.stringify(seen.map((e) => [e.key, e.name, e.aliases]))).not.toMatch(/projeto sigilo/i);
   });
 });
+
+describe("C152 a rename names an entity to a non-owner only when the audience reads the renamed name", () => {
+  const reads = { mentionedAddsOnly: true };
+  const rename = (id: number, norm: string, name: string) => correction(id, "rename", norm, null, name);
+  const rows = [mention(1, "nota", "perfil", "Ana Souza")];
+  const summary = (corrections: CorrectionRow[], options = {}) =>
+    computeEntities(rows, corrections, options).map((e) => [e.key, e.name, e.aliases]);
+  const hiddenRename = [
+    rename(1, "projeto sigilo", "Sigilo Alpha"),
+    correction(2, "merge", "ana souza", "projeto sigilo"),
+  ];
+
+  it("C152 the owner's rename of a hidden name, merged into a visible entity, names it for the owner", () => {
+    const owner = computeEntities([...rows, mention(2, "tag", "tag", "projeto sigilo")], hiddenRename);
+    expect(owner.map((e) => [e.key, e.name, e.aliases])).toEqual([
+      ["perfil:ana souza", "Sigilo Alpha", ["projeto sigilo"]],
+    ]);
+  });
+
+  it("C152 an audience that reads only Ana Souza keeps the name it reads, and the text of the rename is in nothing it gets", () => {
+    const seen = summary(hiddenRename, reads);
+    expect(seen).toEqual([["perfil:ana souza", "Ana Souza", []]]);
+    expect(JSON.stringify(seen)).not.toMatch(/sigilo/i);
+  });
+
+  it("C152 a rename of a name the audience does read applies as before, whichever side of a merge it is", () => {
+    const own = [rename(1, "ana souza", "Ana S.")];
+    expect(summary(own, reads)).toEqual([["perfil:ana souza", "Ana S.", []]]);
+    expect(summary(own)).toEqual(summary(own, reads));
+    // a rename of the merged-in name the audience reads too
+    const both = computeEntities(
+      [...rows, mention(2, "tag", "tag", "projeto sigilo")],
+      [rename(1, "projeto sigilo", "Sigilo Alpha"), correction(2, "merge", "ana souza", "projeto sigilo")],
+      reads,
+    );
+    expect(both.map((e) => e.name)).toEqual(["Sigilo Alpha"]);
+  });
+
+  it("C152 an earlier rename of a read name still wins over a later one of a name only hidden files hold", () => {
+    const corrections = [
+      rename(1, "ana souza", "Ana S."),
+      rename(2, "projeto sigilo", "Sigilo Alpha"),
+      correction(3, "merge", "ana souza", "projeto sigilo"),
+    ];
+    expect(summary(corrections, reads).map((e) => e[1])).toEqual(["Ana S."]);
+  });
+});
