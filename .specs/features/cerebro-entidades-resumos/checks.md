@@ -1634,3 +1634,16 @@ run build`, `npm run typecheck`, `npm run lint` and `npm run bundle:check` exit 
   built: `suggestionKnown` hands the agents' batch every rejected norm, which came from a suggestion over files the agents
   read when it was made.
 - **Abandoned:** nothing.
+
+Status of batch F4 (C150-C151, the round 3 fixes):
+
+- C150, an `add` read only through its alias is built from the alias as written: closed. For a non-owner audience
+  (`mentionedAddsOnly`) `computeEntities` no longer registers the `add` under its own name: it unions only the names the
+  audience's rows carry (the add's name if it reads a mention of it, else the aliases it reads), and the entity's shown name
+  is the most frequent name of those rows. A device, a run's `rc_` or `mcp` that reads only `Sigilo X` lists key
+  `projeto:sigilo x`, name `Sigilo X`, no alias and no `add` row in `corrections`; `q=projeto sigilo` finds nothing and the
+  hidden key is `404`; the MCP tools say the same. The owner's view is unchanged (the `add`'s name, `Sigilo X` as an alias),
+  and an audience that reads the add's own name reads it under that name. The key keeps its shape (`<kind>:<norm of the shown
+name>`, Landing 2b), so no Landing row: a key already differs between audiences when a home note is hidden. This reverses
+  F3's decision (a) on the shown name and keeps the rest of it. The old `entities.ts` in a scratch worktree fails 7 of the 8
+  cases (the owner's control case passes). Proofs: `entidades.access` (C150 2), `entidades.layer` (C150 5), `entidades.mcp` (C150 1)

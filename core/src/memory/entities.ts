@@ -295,7 +295,15 @@ export function computeEntities(
     if (c.action !== "add") continue;
     const payload = addPayload(c.b);
     if (!payload) continue;
-    if (options.mentionedAddsOnly && ![c.a, ...payload.aliases.map(entityNorm)].some((n) => byNorm.has(n))) continue;
+    if (options.mentionedAddsOnly) {
+      // An audience that is not the owner reads the add through the names its own rows carry, as those rows write them: the
+      // add's name, if it reads a mention of it, else the first alias it reads; never a name only the add holds.
+      const read = [c.a, ...payload.aliases.map(entityNorm)].filter((n, i, all) => n !== "" && byNorm.has(n) && all.indexOf(n) === i);
+      if (read.length === 0) continue;
+      for (const norm of read.slice(1)) uf.union(read[0]!, norm);
+      adds.set(read[0]!, { ...payload, name: mostFrequent(byNorm.get(read[0]!)!.map((m) => m.name)) });
+      continue;
+    }
     uf.add(c.a);
     adds.set(c.a, { ...payload, name: c.name ?? c.a });
     for (const alias of payload.aliases) {

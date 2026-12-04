@@ -946,3 +946,77 @@ describe("C148 the corrections' writer at its own layer, one case per row", () =
     expect(row).toMatchObject({ action: "merge", a: "projeto atlas", b: "projeto zeuz", name: null });
   });
 });
+
+describe("C150 an add read only through its alias is built from the alias as written", () => {
+  const add = correction(
+    1,
+    "add",
+    "projeto sigilo",
+    JSON.stringify({ kind: "projeto", aliases: ["Sigilo X"] }),
+    "Projeto Sigilo",
+  );
+  const alias = mention(2, "nome", "projeto", "Sigilo X");
+  const reads = { mentionedAddsOnly: true };
+  const brief = (rows: MentionRow[], options = {}) =>
+    computeEntities(rows, [add], options).map((e) => ({
+      key: e.key,
+      name: e.name,
+      aliases: e.aliases,
+      files: e.files,
+      norms: e.norms,
+    }));
+
+  it("C150 the owner reads it under the add's name with Sigilo X as an alias, whichever rows there are", () => {
+    expect(brief([alias])).toEqual([
+      {
+        key: "projeto:projeto sigilo",
+        name: "Projeto Sigilo",
+        aliases: ["Sigilo X"],
+        files: 1,
+        norms: ["projeto sigilo", "sigilo x"],
+      },
+    ]);
+  });
+
+  it("C150 an audience that reads only the alias reads the entity under Sigilo X: key projeto:sigilo x, no hidden name anywhere", () => {
+    const seen = brief([alias], reads);
+    expect(seen).toEqual([
+      { key: "projeto:sigilo x", name: "Sigilo X", aliases: [], files: 1, norms: ["sigilo x"] },
+    ]);
+    expect(JSON.stringify(seen)).not.toMatch(/projeto sigilo/i);
+  });
+
+  it("C150 the alias as the rows write it: sigilo x in lower case is read as written", () => {
+    const seen = brief([mention(2, "nome", "projeto", "sigilo x")], reads);
+    expect(seen.map((e) => [e.key, e.name])).toEqual([["projeto:sigilo x", "sigilo x"]]);
+  });
+
+  it("C150 an audience that reads a mention of the add's own name reads the entity under it, with the alias it reads", () => {
+    const own = mention(3, "nome", "projeto", "Projeto Sigilo");
+    expect(brief([own], reads)).toEqual([
+      {
+        key: "projeto:projeto sigilo",
+        name: "Projeto Sigilo",
+        aliases: [],
+        files: 1,
+        norms: ["projeto sigilo"],
+      },
+    ]);
+    expect(brief([own, alias], reads)).toEqual([
+      {
+        key: "projeto:projeto sigilo",
+        name: "Projeto Sigilo",
+        aliases: ["Sigilo X"],
+        files: 2,
+        norms: ["projeto sigilo", "sigilo x"],
+      },
+    ]);
+  });
+
+  it("C150 a visible entity the owner merged the hidden add name into keeps its own norms and shows no add row", () => {
+    const merged = [add, correction(2, "merge", "aberta", "projeto sigilo")];
+    const rows = [mention(1, "tag", "tag", "aberta"), alias];
+    const seen = computeEntities(rows, merged, reads);
+    expect(JSON.stringify(seen.map((e) => [e.key, e.name, e.aliases]))).not.toMatch(/projeto sigilo/i);
+  });
+});

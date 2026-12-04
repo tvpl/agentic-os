@@ -625,3 +625,49 @@ describe("C146 the tools never confirm a name only a hidden folder holds", () =>
     });
   });
 });
+
+describe("C150 the tools name an add only as its audience reads it", () => {
+  it("C150 with the add Projeto Sigilo (alias Sigilo X) in a folder hidden from agents and Sigilo X in an open note: entities and entity name Sigilo X and never Projeto Sigilo", async () => {
+    await fresh(async (w) => {
+      const hidden = path.join(w.root, "sigilo");
+      w.put(path.join(w.root, "aberta.md"), "notas #aberta\nO Sigilo X apareceu hoje.\n");
+      w.put(path.join(hidden, "ata.md"), "O Projeto Sigilo atrasou.\n");
+      w.update((s) => {
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "read" }];
+      });
+      w.ctx.db
+        .prepare("INSERT INTO entity_overrides (action, a, b, name, created_at) VALUES ('add', ?, ?, ?, ?)")
+        .run(
+          "projeto sigilo",
+          JSON.stringify({ kind: "projeto", aliases: ["Sigilo X"] }),
+          "Projeto Sigilo",
+          Date.now(),
+        );
+      w.ctx.entities.invalidate();
+      await w.index();
+      const owner = await w.call("GET", "/api/memory/entities?q=projeto%20sigilo");
+      expect(owner.body.items.map((e: Json) => e.key)).toEqual(["projeto:projeto sigilo"]);
+
+      expect(await w.mcp("entities", { query: "sigilo" })).toEqual({
+        text: "Sigilo X (projeto, 1 arquivos)",
+        isError: false,
+      });
+      expect(await w.mcp("entities", { query: "projeto sigilo" })).toEqual({
+        text: "No entity matched.",
+        isError: false,
+      });
+      expect(await w.mcp("entity", { name: "Projeto Sigilo" })).toEqual({
+        text: "Entity not found: Projeto Sigilo",
+        isError: true,
+      });
+      expect(await w.mcp("entity", { key: "projeto:projeto sigilo" })).toEqual({
+        text: "Entity not found: projeto:projeto sigilo",
+        isError: true,
+      });
+      const one = await w.mcp("entity", { name: "Sigilo X" });
+      expect(one.isError).toBe(false);
+      expect(one.text).toMatch(/^Sigilo X \(projeto\)/);
+      expect(one.text).not.toMatch(/projeto sigilo/i);
+    });
+  });
+});

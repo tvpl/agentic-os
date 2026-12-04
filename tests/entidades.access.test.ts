@@ -518,3 +518,83 @@ describe("C147 an add entity by audience", () => {
     });
   });
 });
+
+describe("C150 an add read only through its alias, by audience", () => {
+  const HIDDEN_KEY = "projeto:projeto sigilo";
+  const ALIAS_KEY = "projeto:sigilo x";
+
+  async function setup(w: MemoriaWorld, root: string, hide: "devices" | "agents") {
+    const hidden = path.join(root, "sigilo");
+    w.put(path.join(root, "aberta.md"), "notas #aberta\nO Sigilo X apareceu hoje.\n");
+    w.put(path.join(hidden, "ata.md"), "O Projeto Sigilo atrasou.\n");
+    w.update((s) => {
+      s.folderAccess = [
+        {
+          path: hidden,
+          agents: hide === "agents" ? "hide" : "read",
+          devices: hide === "devices" ? "hide" : "read",
+        },
+      ];
+    });
+    w.ctx.db
+      .prepare("INSERT INTO entity_overrides (action, a, b, name, created_at) VALUES ('add', ?, ?, ?, ?)")
+      .run(
+        "projeto sigilo",
+        JSON.stringify({ kind: "projeto", aliases: ["Sigilo X"] }),
+        "Projeto Sigilo",
+        Date.now(),
+      );
+    w.ctx.entities.invalidate();
+    await w.index();
+    const owner = await w.call("GET", "/api/memory/entities?limit=200");
+    expect(owner.body.items.find((e: Json) => e.key === HIDDEN_KEY)).toMatchObject({
+      name: "Projeto Sigilo",
+      aliases: ["Sigilo X"],
+      files: 2,
+    });
+  }
+
+  async function sees(w: MemoriaWorld, who: string, headers: Record<string, string>) {
+    const list = await w.call("GET", "/api/memory/entities?limit=200", undefined, headers);
+    const item = list.body.items.find((e: Json) => e.kind === "projeto");
+    expect(item, `${who} ${JSON.stringify(list.body)}`).toMatchObject({
+      key: ALIAS_KEY,
+      name: "Sigilo X",
+      aliases: [],
+      files: 1,
+    });
+    const one = await w.call("GET", `/api/memory/entities/${enc(ALIAS_KEY)}`, undefined, headers);
+    expect(one.status, who).toBe(200);
+    expect(one.body.corrections, who).toEqual([]);
+    expect(JSON.stringify([list.body, one.body]), who).not.toMatch(/projeto sigilo/i);
+    expect(
+      (await w.call("GET", "/api/memory/entities?q=projeto%20sigilo", undefined, headers)).body.total,
+      who,
+    ).toBe(0);
+    expect(
+      code(await w.call("GET", `/api/memory/entities/${enc(HIDDEN_KEY)}`, undefined, headers)),
+      who,
+    ).toEqual([404, "not_found"]);
+  }
+
+  it("C150 a device that reads only the alias lists Sigilo X (key projeto:sigilo x) and never Projeto Sigilo", async () => {
+    await fresh(async (w, root) => {
+      await setup(w, root, "devices");
+      await sees(w, "device", w.device(["content"]));
+    });
+  });
+
+  it("C150 a run's rc_ and the principal mcp, with the folder hidden from agents: the same; a device that reads the folder reads it under the add's name", async () => {
+    await fresh(async (w, root) => {
+      await setup(w, root, "agents");
+      await sees(w, "run", w.run("read_only").headers);
+      await sees(w, "mcp", mcpOf(w));
+      const device = await w.call("GET", "/api/memory/entities?limit=200", undefined, w.device(["content"]));
+      expect(device.body.items.find((e: Json) => e.kind === "projeto")).toMatchObject({
+        key: HIDDEN_KEY,
+        name: "Projeto Sigilo",
+        aliases: ["Sigilo X"],
+      });
+    });
+  });
+});
