@@ -1840,5 +1840,24 @@ Status of batch F6 (C153-C160, the round 4 fixes and the canary sweep):
   `GET /api/runs/:id` for a device, which held the title of a hidden note's link entity (closed by C153) and the owner's
   rejected suggestion norm (a rejected name is the owner's text and AC 92 hands it to the provider, so the run's
   read for a device now leaves the `known` input of a `brain-entities` run empty: `routes/runs.ts`, the provider's own input
-  and the owner's reading are unchanged). Put back one at a time in scratch worktrees, the link filter fails 20 cells, the
-  old `summaries.ts` 4, the old `runs.ts` 1 and the rename filter 9. Proof: `entidades.canary` (C160 88)
+  and the owner's reading are unchanged). Put back one at a time in scratch worktrees, the link filter, the old
+  `summaries.ts` (4 cells), the old `runs.ts` (1 cell) and the rename filter each fail the sweep. Proof: `entidades.canary` (C160 88)
+
+- **Boundary (batch F6):** C153-C160 closed at `90fb712` (C153 at `dbde6f3`, C154 and C156 at `8b4482c`, C155 and C157 at `c3f5299`, C158
+  and C159 at `4b50158`, C160 at `90fb712`). On that tree `npm run build`, `npm run typecheck`, `npm run lint`, `npm run
+bundle:check` and `npx tsc -p typetests/tsconfig.json` exit 0; every `Proof:` line of C153-C160 passes run alone and runs
+  only its check's cases (C153 2 + 4 + 1, C154 3 + 1, C155 1 + 1, C156 2, C157 1 + 1, C158 1, C159 3 + 1 + the types, C160
+  88); `npx vitest run` at the root has one failure, `tests/paineis.refresh.test.ts` C13 (as on the base: 3953 passed, 3
+  skipped); no UI file changed, so the command-centre suite (2262) and the bundle (645 106 B of JS gzip, 88 194 B of CSS
+  gzip) are those of batch F3. Routes 185, no event, migration or route added.
+- **Settled mid-build:** nothing by the owner. Builder decisions inside the approved shape: (a) C153 changes no stored shape (no
+  Landing row): a `link` row's name is the target's title and counts for a non-owner only when a readable `nota` row carries the
+  same norm; (b) the reader's flag became `owner` and the strict reader the default, so C159's required flag is a default-strict
+  one (the check allows either), with the CLI's eval passing `owner: true`; (c) the canary found two leaks the verifier had
+  not (the hidden area's name in `GET /api/memory/summaries`, closed with C154; the batch's `known` in a device's `GET
+/api/runs/:id`, closed by C153 and by leaving the `known` input of a `brain-entities` run empty in that read, the rejected
+  norms being the owner's text that AC 92 hands to the provider); (d) the principal `mcp` is served the one summary and not
+  the list, and a run's `rc_` neither, so C154's list claim is for the device and its detail claim for the device and `mcp`.
+  Read, not built: `GET /api/settings` for a device still lists `areas`, the name of an area whose indexed folders are all
+  hidden from it (the same class, a settings route outside this feature; the canary does not call it).
+- **Abandoned:** nothing.
