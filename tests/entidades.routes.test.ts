@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { notesViewWorld, type Json, type NotesViewWorld } from "./helpers/notesViewWorld.js";
+import { memoriaWorld } from "./helpers/memoriaWorld.js";
 
 /**
  * .specs/features/cerebro-entidades-resumos, batch A, S1 at the boundary: the switch `memory.entities.enabled` (AC 17)
@@ -373,5 +374,72 @@ describe("C142 GET /api/memory/entities/:key inputs", () => {
       ).toEqual([404, "not_found"]);
       expect(statusAndCode(await w.call("GET", url("?context=nope")))).toEqual([404, "context_not_found"]);
     });
+  });
+});
+
+describe("C158 the context input for a context the caller cannot reach", () => {
+  it("C158 a device, a run's rc_ and mcp: a context with every path hidden is 404 context_not_found with the body of an unknown id, in the list and the detail; a context with an open path counts only the files the caller reads", async () => {
+    const w = await memoriaWorld("mordomo-entidades-ctx-");
+    try {
+      const root = w.indexedRoot("acervo");
+      const hidden = path.join(root, "sigilo");
+      const open = path.join(root, "aberta");
+      w.put(path.join(open, "a.md"), "notas #alfa\n");
+      w.put(path.join(hidden, "b.md"), "notas #alfa #beta\n");
+      w.update((s) => {
+        s.contexts = [
+          { id: "so-oculto", name: "Só oculto", paths: [hidden] },
+          { id: "misto", name: "Misto", paths: [hidden, open] },
+        ];
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "hide" }];
+      });
+      await w.index();
+      // the owner counts both files of the mixed context, and reaches the hidden one
+      const owner = await w.call("GET", "/api/memory/entities?context=misto");
+      expect(owner.body.items.map((e: Json) => [e.key, e.files]).sort()).toEqual([
+        ["tag:alfa", 2],
+        ["tag:beta", 1],
+      ]);
+      expect((await w.call("GET", "/api/memory/entities?context=so-oculto")).status).toBe(200);
+      const audiences: Array<[string, Record<string, string>]> = [
+        ["device", w.device(["content"])],
+        ["run", w.run("read_only").headers],
+        ["mcp", { ...w.owner(), "x-mordomo-as": "mcp", "x-mordomo-client": "claude-code" }],
+      ];
+      for (const [who, headers] of audiences) {
+        const none = await w.call("GET", "/api/memory/entities?context=nao-existe", undefined, headers);
+        const list = await w.call("GET", "/api/memory/entities?context=so-oculto", undefined, headers);
+        expect(statusAndCode(list), who).toEqual([404, "context_not_found"]);
+        expect(statusAndCode(none), who).toEqual([404, "context_not_found"]);
+        const same = (body: Json, id: string) => JSON.stringify(body).split(id).join("<id>");
+        expect(same(list.body, "so-oculto")).toBe(same(none.body, "nao-existe"));
+        const detail = await w.call(
+          "GET",
+          `/api/memory/entities/${enc("tag:alfa")}?context=so-oculto`,
+          undefined,
+          headers,
+        );
+        expect(statusAndCode(detail), who).toEqual([404, "context_not_found"]);
+        expect(JSON.stringify([list.body, detail.body]), who).not.toContain("Só oculto");
+        // the mixed context counts the open file only
+        const mixed = await w.call("GET", "/api/memory/entities?context=misto", undefined, headers);
+        expect(
+          mixed.body.items.map((e: Json) => [e.key, e.files]),
+          who,
+        ).toEqual([["tag:alfa", 1]]);
+        const one = await w.call(
+          "GET",
+          `/api/memory/entities/${enc("tag:alfa")}?context=misto`,
+          undefined,
+          headers,
+        );
+        expect(
+          one.body.mentions.map((m: Json) => path.basename(m.path)),
+          who,
+        ).toEqual(["a.md"]);
+      }
+    } finally {
+      await w.close();
+    }
   });
 });

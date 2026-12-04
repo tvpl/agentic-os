@@ -1195,3 +1195,54 @@ describe("C157 the alias-only entity is listed, so an empty answer fails", () =>
     });
   });
 });
+
+describe("C159 computeEntities reads as a non-owner unless it is told it is the owner", () => {
+  const add = correction(
+    1,
+    "add",
+    "bruno lima",
+    JSON.stringify({ kind: "perfil", aliases: [] }),
+    "Bruno Lima",
+  );
+  const rows = [mention(1, "nota", "perfil", "Ana Souza"), mention(2, "link", "perfil", "Maria Secreta")];
+  const corrections = [
+    add,
+    correction(2, "rename", "maria secreta", null, "Texto do dono"),
+    correction(3, "merge", "ana souza", "maria secreta"),
+  ];
+
+  it("C159 with no options an add with no mention, a link row with no home note and a rename of a name no row carries are all left out", () => {
+    const read = computeEntities(rows, corrections);
+    expect(read.map((e) => [e.key, e.name, e.aliases, e.files])).toEqual([
+      ["perfil:ana souza", "Ana Souza", [], 1],
+    ]);
+    expect(JSON.stringify(read.map((e) => [e.key, e.name, e.aliases]))).not.toMatch(/bruno|maria|dono/i);
+  });
+
+  it("C159 told it is the owner it keeps every one of them", () => {
+    const owner = computeEntities(rows, corrections, { owner: true });
+    expect(owner.map((e) => e.key).sort()).toEqual(["perfil:ana souza", "perfil:bruno lima"]);
+    expect(owner.find((e) => e.key === "perfil:ana souza")).toMatchObject({
+      name: "Texto do dono",
+      files: 2,
+    });
+  });
+
+  it("C159 the reader, asked with no flag, is the strict one: the view of an audience never holds an add no row carries", async () => {
+    const world = await notesViewWorld("mordomo-entidades-default-");
+    try {
+      world.ctx.db
+        .prepare(
+          "INSERT INTO entity_overrides (action, a, b, name, created_at) VALUES ('add', 'bruno lima', ?, 'Bruno Lima', 1)",
+        )
+        .run(JSON.stringify({ kind: "perfil", aliases: [] }));
+      world.ctx.entities.invalidate();
+      expect(world.ctx.entities.read("devices", () => true).entities).toEqual([]);
+      expect(world.ctx.entities.read("owner", () => true, true).entities.map((e) => e.key)).toEqual([
+        "perfil:bruno lima",
+      ]);
+    } finally {
+      await world.close();
+    }
+  });
+});

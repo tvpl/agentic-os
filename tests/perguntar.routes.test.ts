@@ -998,3 +998,64 @@ describe("C114 a real restart releases the lock of a run it interrupts, and keep
     });
   });
 });
+
+describe("C159 the recall's graph over a folder hidden from agents", () => {
+  /** Visible notes about the onboarding and a hidden one that shares the term Plano Zeta with them, graph on. */
+  async function hiddenNeighbour(w: AskWorld) {
+    const aberta = w.note(
+      path.join(w.memory, "notes", "aberta.md"),
+      {},
+      "# Aberta\n\n## Decisão\n\nDecidi o onboarding de clientes com o Plano Zeta.\n",
+    );
+    const outra = w.note(
+      path.join(w.memory, "notes", "outra.md"),
+      {},
+      "# Outra\n\n## Prazo\n\nO prazo do onboarding segue o Plano Zeta.\n",
+    );
+    const hidden = path.join(w.memory, "notes", "sigilo");
+    const fechada = w.note(
+      path.join(hidden, "fechada.md"),
+      {},
+      "# Fechada\n\n## Segredo\n\nO onboarding secreto ZZ-CANARY-159 usa o Plano Zeta.\n",
+    );
+    w.update((s) => {
+      s.folderAccess = [{ path: hidden, agents: "hide", devices: "read" }];
+      s.memory.recall.graph = { enabled: true };
+    });
+    await w.index();
+    return { aberta, outra, fechada, hidden };
+  }
+
+  it("C159 the owner's recall reaches the hidden note (the filter has something to hide); the ask's sources and the recall for mcp, with the graph on, hold no path or text of it", async () => {
+    await fresh(async (w) => {
+      const n = await hiddenNeighbour(w);
+      const ownerRecall = (
+        await w.call("GET", `/api/memory/recall?q=${encodeURIComponent(QUESTION)}&record=false`)
+      ).body as Json;
+      expect(JSON.stringify(ownerRecall)).toContain("ZZ-CANARY-159");
+      expect((ownerRecall.answerContext as Json[]).some((c) => c.graph !== undefined)).toBe(true);
+
+      const asked = await w.ask(direct());
+      expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+      const run = w.ctx.runs.get(asked.body.id)!;
+      const sources = (run.request?.kind === "skill" ? run.request.inputs.sources : "")!;
+      expect(sources).toContain(n.aberta);
+      expect(sources).not.toContain(n.hidden);
+      expect(sources).not.toContain("ZZ-CANARY-159");
+      await w.settle(asked.body.id);
+
+      const mcp = { ...w.owner(), "x-mordomo-as": "mcp", "x-mordomo-client": "claude-code" };
+      const recall = await w.call(
+        "GET",
+        `/api/memory/recall?q=${encodeURIComponent(QUESTION)}&record=false`,
+        undefined,
+        mcp,
+      );
+      expect(recall.status).toBe(200);
+      expect(recall.body.answerContext.length).toBeGreaterThan(0);
+      expect(JSON.stringify(recall.body)).not.toContain(n.hidden);
+      expect(JSON.stringify(recall.body)).not.toContain("ZZ-CANARY-159");
+      expect(recall.body.answerContext.some((c: Json) => c.graph !== undefined)).toBe(true);
+    });
+  });
+});

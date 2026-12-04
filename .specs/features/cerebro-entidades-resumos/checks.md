@@ -1809,3 +1809,19 @@ Status of batch F6 (C153-C160, the round 4 fixes and the canary sweep):
   Ana Souza and never `Sigilo Alpha`, and `entity { name: "Sigilo Alpha" }` is `Entity not found` (with the rename filter
   removed, in a scratch worktree, the case fails); the alias-only layer case asserts exactly one entity, `projeto:sigilo x`,
   so an empty answer fails it. Proofs: `entidades.mcp` (C157 1), `entidades.layer` (C157 1)
+- C158, the entities' `context` input for a context the caller cannot reach: closed. No code changed (the routes already read
+  `view.settings`): for a device, a run's `rc_` and `mcp` a context with every path hidden is `404 context_not_found` with the
+  body of an unknown id, in the list and in the detail, and a context with an open path counts only the files the caller
+  reads; the owner reaches both. With `contextFilter` reading the owner's settings (scratch worktree) the case fails.
+  Proof: `entidades.routes` (C158 1)
+- C159, the recall's entity fallback cannot be reached without an audience: closed. The reader's flag was an opt-out a caller
+  had to remember (`mentionedAddsOnly`); it is now an opt-in, `owner: true`, and the default is the strict reader, so
+  `recall.ts`'s fallback (live in the ask route and in the CLI's recall, which pass no `graph`) reads as a device, a run or
+  `mcp`. `typetests/entities-audience.ts` asserts the options are exactly `signature` and `owner` and that the removed switch
+  is no option (`npx tsc -p typetests/tsconfig.json`); the layer cases assert the default drops an unmentioned `add`, a `link`
+  row with no home note and a rename of a name no row carries, and that `{ owner: true }` keeps them. The ask route and the
+  recall for `mcp`, over a folder hidden from agents with `memory.recall.graph.enabled` on and a hidden note that shares a
+  term with the visible ones, put no path or text of it in the ask's `sources`, the `answerContext` or the `graph` places
+  (the owner's recall reaches it, so the filter has something to hide). The CLI recall and `mordomo eval` read as the owner and
+  pass `owner: true` for their own graph; they have no hidden folder. With the default non-strict, the 3 layer cases and the
+  type test fail (scratch worktree). Proofs: `entidades.layer` (C159 3), `perguntar.routes` (C159 1), `typetests` (tsc, exit 0)
