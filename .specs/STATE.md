@@ -415,6 +415,7 @@ G1 o AC 21 vale para `PUT /api/memory/tasks` (erro de digitação); G2 autor de 
 3. **(open) O PageRank deve poder pôr um arquivo novo entre os da fusão?** Padrão: não, como a door 5 aprovada (o arquivo que só o grafo acha entra depois de todos os da fusão, e só é aberto quando a fusão tem menos arquivos que `k`). Alternativa: misturar pelas pontuações em vez da ordem, para o grafo poder trazer a nota vizinha à frente (muda a door 5; o `mordomo eval` mediria).
 4. **(open) A frase de "velho" e a linha do resumo não têm singular** ("1 fontes mudaram", "2 saiu"): a tabela de textos do `design.md` só tem o modelo. Padrão: seguem a tabela; conferir na sessão de telas.
 5. **(open) O estado "Entidades desligadas" tira também a busca e o cartão de Sugestões por IA**, e o `design.md` só manda trocar as abas e a lista. Padrão: fica como está (sem entidades não há o que buscar nem sugerir); conferir na sessão de telas.
+6. **(open) A lista `known` de um lote de sugestões leva todos os nomes recusados** (AC 92, C78): uma pasta escondida dos agentes depois de uma recusa continua mandando o nome recusado ao provedor; o texto dos arquivos nunca vai (C135). Padrão: fica como está; alternativa: tirar os recusados que só existem em pasta escondida.
 
 ### distribuicao
 

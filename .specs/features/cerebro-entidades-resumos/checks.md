@@ -4,7 +4,7 @@ Profile: ui
 Plan: `.specs/features/cerebro-entidades-resumos/plan.md`
 Design: `.specs/features/cerebro-entidades-resumos/design.md` (binding for the screens of S6, S7 and the S8 section)
 
-149 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1` and C147-C149 of `## Correções da rodada 2`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
+151 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C151 of `## Correções da rodada 3`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
 owner on 24/11/2026 and S8 approved the same day (AD-054)
 
 The plan's slices are kept: S1-S5 and S8 are the core and the API, "Cross-cutting, API" holds what every new or changed route
@@ -882,6 +882,26 @@ audience) never reads with an empty name: it reads without "com <nome>" (`Juntou
 space, in the component and in the browser (round 2 lower-weight note; design.md "Correções")
 Proof: `npm run test -w apps/command-centre -- src/brain/entities/EntitiesView.test.tsx -t "C149 "`
 
+**C150** - An `add` read only through its alias never names its hidden name to a non-owner, for the three non-owner audiences
+(device, run `rc_`, `mcp`): with a note in a folder hidden from the audience saying `Projeto Sigilo`, an accepted `add` of that
+name with alias `Sigilo X`, and a readable note that says only `Sigilo X`, `GET /api/memory/entities`, `GET
+/api/memory/entities/<key>` and the MCP tools `entities` and `entity` show an entity whose `name`, `key` (its canonical norm),
+`aliases` and every `corrections[].names` are built only from names the audience's own mention rows carry (`Sigilo X`, norm
+`sigilo x`), never `Projeto Sigilo` or `projeto sigilo`; `q=projeto sigilo` lists nothing and the detail by the hidden key is
+`404`; for the owner the entity reads under the `add`'s name with `Sigilo X` as an alias, unchanged; when the audience reads a
+mention of the `add`'s own name the entity reads under it; at the layer, `computeEntities` over an audience's rows with only the
+alias mentioned (round 3 gap 1, the fourth sibling of C134, C146 and C147; AC 33)
+Proof: `npx vitest run tests/entidades.access.test.ts -t "C150 "`
+Proof: `npx vitest run tests/entidades.layer.test.ts -t "C150 "`
+Proof: `npx vitest run tests/entidades.mcp.test.ts -t "C150 "`
+
+**C151** - The corrections' writer at its own layer, the rows round 3 found without a case, each refused or accepted for its own
+reason alone (L-039): `accept` of a suggestion with `mergeWith` against an active `separate` of the same pair →
+`correction_conflict`; `merge` of two names that already read as one entity → `validation`; `rename` with a blank name (and
+with only spaces) → `validation`; `rename` with a name → written, the shown name changes and the key does not; an unknown
+`key` and an unknown `other` → `not_found`, one case each (round 3 gap 2, Test policy row 1; C26, C27, C148)
+Proof: `npx vitest run tests/entidades.layer.test.ts -t "C151 "`
+
 Readings of round 1's lower-weight notes, settled by the orchestrator (for the owner's screen session, `STATE.md`, Perguntas ao
 dono): the stale sentence and the row follow the table's template and have no singular form ("1 fontes mudaram"); the off state of
 Entidades also drops the search field and the AI card, while C114 claims only that the header and the support line stay; the
@@ -914,6 +934,16 @@ audience (4)`: owner C147 · device C147 · run C147 · `mcp` C147.
 - Binding sources: C137, C138, C144, C145 and C149 are added to the rows they check (`primitivas` for the toggle, the
   design's arrangement for C138, the corrections fold and the gallery).
 
+## Correções da rodada 3
+
+Written by the orchestrator on 4/12/2026 from `verification.md` round 3 (FAIL at `4b9bc9e`, the last round of the three-round
+bound: every check proven, five faults injected and five killed, one more audience leak and the writer's missing rows). The
+owner chose, on 4/12/2026, one more round of fix and verification (a round 4, beyond the bound, authorized). The fix is one
+batch (F4). The Coverage and Binding sources rows that had drifted are corrected here (term exclusions credit C136; C137, C138,
+C144, C145 and C149 added to the sources they check). Not findings, left for the owner: `suggestionKnown` hands the agents' batch
+every rejected norm (a folder hidden after a rejection keeps its rejected names going to the provider; AC 92 and C78's first
+clause ask for them verbatim; the file text never goes, C135), and C149's nameless row is a state design.md does not draw.
+
 ## Coverage
 
 | Set (size)                                                                          | Member -> proof                                                                                                                                                                                                  | Unproven |
@@ -922,7 +952,7 @@ audience (4)`: owner C147 · device C147 · run C147 · `mcp` C147.
 | `kind` values (4)                                                                   | `perfil` C1 · `projeto` C2 · `tag` C4 · `termo` C5                                                                                                                                                               | -        |
 | kind precedence pairs (4)                                                           | perfil>termo C11 · projeto>tag C11 · tag>termo C11 · perfil>projeto C11                                                                                                                                          | -        |
 | term rule rows (7)                                                                  | consecutive C5 · max 4 C5 · `\p{Lu}` C5 · stopword C5 · 2 letters C5 · one word C5 · comma C5                                                                                                                    | -        |
-| term exclusions (4)                                                                 | front matter C6 · fenced block C6 · inline code C6 · link URL C6                                                                                                                                                 | -        |
+| term exclusions (5)                                                                 | front matter C6 · fenced block C6 · inline code C6 · link URL C6 · wikilink address C136                                                                                                                         | -        |
 | norm rules (6)                                                                      | case C10 · diacritics C10 · width/NFC C10 · punctuation C10 · spaces C10 · empty C10                                                                                                                             | -        |
 | dedup stages (3)                                                                    | exact C11 · gate C12 · MinHash C13                                                                                                                                                                               | -        |
 | dedup edges (6 pairs)                                                               | 5/6 chars C12 · 1.99/2.0 bits C12 · 0.89/0.9 merge C13 · 0.69/0.7 duplicate C14 · 0.89 duplicate C14 · hub 50/51 C19                                                                                             | -        |
@@ -970,16 +1000,16 @@ audience (4)`: owner C147 · device C147 · run C147 · `mcp` C147.
 
 ## Binding sources
 
-| Source                                                                                                                                                            | Checked by                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `cerebro-entidades-resumos/design.md` (the two views, their arrangement, the panel, the suggestions card, the fold, confirmations, states, entries, motion, copy) | C101-C132                    |
-| `design-system/design.md` (12px floor, tokens, state never by colour alone, axe, the gallery)                                                                     | C121, C123, C130             |
-| `primitivas/design.md` (`Tabs`, `useConfirm`, `Field`, `Fold`, motion inside `no-preference`)                                                                     | C103, C108, C111, C118, C132 |
-| `comandos-atalhos/design.md` (palette commands, `j`/`k` in the view scopes, no bare key in a field)                                                               | C102, C104, C120, C121       |
-| `moldura-app/design.md` and `cerebro-rituais/design.md` (entries; the note fold's density)                                                                        | C102, C116, C120             |
-| `cerebro-natureza/design.md` (the 8 s toast with "Desfazer", `role="status"`, error and loading)                                                                  | C108-C111, C115, C124        |
-| `cerebro-paineis/design.md` and `cerebro-perguntar/design.md` (citations, "Como … foi feito", the off state with "Ligar")                                         | C122, C126                   |
-| `limpeza-legado/design.md` (one Markdown renderer, no unused CSS or key)                                                                                          | C122, C129                   |
+| Source                                                                                                                                                            | Checked by                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `cerebro-entidades-resumos/design.md` (the two views, their arrangement, the panel, the suggestions card, the fold, confirmations, states, entries, motion, copy) | C101-C132                          |
+| `design-system/design.md` (12px floor, tokens, state never by colour alone, axe, the gallery)                                                                     | C121, C123, C130, C138, C145       |
+| `primitivas/design.md` (`Tabs`, `useConfirm`, `Field`, `Fold`, motion inside `no-preference`)                                                                     | C103, C108, C111, C118, C132, C137 |
+| `comandos-atalhos/design.md` (palette commands, `j`/`k` in the view scopes, no bare key in a field)                                                               | C102, C104, C120, C121             |
+| `moldura-app/design.md` and `cerebro-rituais/design.md` (entries; the note fold's density)                                                                        | C102, C116, C120                   |
+| `cerebro-natureza/design.md` (the 8 s toast with "Desfazer", `role="status"`, error and loading)                                                                  | C108-C111, C115, C124, C144, C149  |
+| `cerebro-paineis/design.md` and `cerebro-perguntar/design.md` (citations, "Como … foi feito", the off state with "Ligar")                                         | C122, C126                         |
+| `limpeza-legado/design.md` (one Markdown renderer, no unused CSS or key)                                                                                          | C122, C129                         |
 
 ## Test policy
 
