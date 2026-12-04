@@ -700,3 +700,36 @@ describe("C153 the tools never name the title of a hidden note a readable note l
     });
   });
 });
+
+describe("C154 the tool summary names no context the caller cannot reach", () => {
+  it("C154 summary { context } of a context with every path hidden from agents is No context is named <id>., as for an id that is none; one with an open path answers", async () => {
+    await fresh(async (w) => {
+      const hidden = path.join(w.root, "sigilo");
+      const open = path.join(w.root, "aberta");
+      w.put(path.join(open, "a.md"), "# A\n");
+      w.put(path.join(hidden, "b.md"), "# B\n");
+      w.update((s) => {
+        s.contexts = [
+          { id: "so-oculto", name: "Só oculto", paths: [hidden] },
+          { id: "misto", name: "Misto", paths: [hidden, open] },
+        ];
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "read" }];
+      });
+      await w.index();
+      expect((await w.call("GET", "/api/memory/summaries/context/so-oculto")).body.scope.name).toBe(
+        "Só oculto",
+      );
+      expect(await w.mcp("summary", { context: "so-oculto" })).toEqual({
+        text: "No context is named so-oculto.",
+        isError: true,
+      });
+      expect(await w.mcp("summary", { context: "nao-existe" })).toEqual({
+        text: "No context is named nao-existe.",
+        isError: true,
+      });
+      const mixed = await w.mcp("summary", { context: "misto" });
+      expect(mixed.isError).toBe(false);
+      expect(mixed.text).not.toContain("Só oculto");
+    });
+  });
+});

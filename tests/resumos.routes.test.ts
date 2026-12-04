@@ -616,3 +616,144 @@ describe("C71 a summary by audience", () => {
     });
   });
 });
+
+describe("C154 the summaries never name a context the caller cannot reach", () => {
+  /** A context all of whose paths are hidden, and one with a hidden path and an open one. */
+  async function contexts(w: ResumosWorld) {
+    const hidden = path.join(w.projetos, "sigilo");
+    const open = path.join(w.projetos, "aberta");
+    w.note(path.join(open, "a.md"), "# A\n", PAST);
+    w.note(path.join(hidden, "b.md"), "# B\n", PAST);
+    w.update((s) => {
+      s.contexts = [
+        { id: "so-oculto", name: "Só oculto", paths: [hidden] },
+        { id: "misto", name: "Misto", paths: [hidden, open] },
+      ];
+      s.folderAccess = [{ path: hidden, agents: "hide", devices: "hide" }];
+    });
+    await w.index();
+  }
+  const ids = (res: { body: Json }) => res.body.items.map((i: Json) => i.scope.id);
+
+  it("C154 the owner lists both contexts and reads each by name", async () => {
+    await fresh(async (w) => {
+      await contexts(w);
+      expect(ids(await w.list())).toEqual(expect.arrayContaining(["so-oculto", "misto"]));
+      const one = await w.read("context", "so-oculto");
+      expect([one.status, one.body.scope.name]).toEqual([200, "Só oculto"]);
+    });
+  });
+
+  it("C154 a device, a run's rc_ and mcp: the context with every path hidden is absent from the list and 404 scope_not_found by its id, with the body of an id that is none; a context with an open path is listed by name", async () => {
+    await fresh(async (w) => {
+      await contexts(w);
+      // the principal mcp is served the one summary (the tool's route), not the list
+      const audiences: Array<[string, Record<string, string>, boolean]> = [
+        ["device", w.device(["content"]), true],
+        ["mcp", mcpOf(w), false],
+      ];
+      for (const [who, headers, lists] of audiences) {
+        if (lists) {
+          const list = await w.list(headers);
+          expect(list.status, who).toBe(200);
+          expect(ids(list), who).toContain("misto");
+          expect(ids(list), who).not.toContain("so-oculto");
+          expect(JSON.stringify(list.body), who).not.toContain("Só oculto");
+        }
+        const hidden = await w.read("context", "so-oculto", headers);
+        const none = await w.read("context", "nao-existe", headers);
+        expect(code(hidden), who).toEqual([404, "scope_not_found"]);
+        expect(hidden.body.error.code).toBe(none.body.error.code);
+        expect(JSON.stringify(hidden.body), who).not.toContain("Só oculto");
+        const mixed = await w.read("context", "misto", headers);
+        expect([mixed.status, mixed.body.scope.name], who).toEqual([200, "Misto"]);
+      }
+      // a run's own credential is not served the summaries at all, and so says nothing of a context
+      const run = w.run("read_only").headers;
+      for (const url of ["/api/memory/summaries", "/api/memory/summaries/context/so-oculto"]) {
+        const res = await w.call("GET", url, undefined, run);
+        expect(res.status, url).not.toBe(200);
+        expect(JSON.stringify(res.body), url).not.toContain("Só oculto");
+      }
+    });
+  });
+
+  it("C154 an area whose every indexed folder is hidden from the caller is absent and 404 for it, and the owner lists it", async () => {
+    await fresh(async (w) => {
+      const other = w.areaRoot("sigilo", "Sigilo");
+      w.note(path.join(other, "x.md"), "# X\n", PAST);
+      w.update((s) => {
+        s.areas = [...s.areas, "Sigilo"];
+        s.folderAccess = [{ path: other, agents: "hide", devices: "hide" }];
+      });
+      await w.index();
+      expect(ids(await w.list())).toContain("Sigilo");
+      expect(ids(await w.list(w.device(["content"])))).not.toContain("Sigilo");
+      for (const headers of [w.device(["content"]), mcpOf(w)])
+        expect(code(await w.read("area", "Sigilo", headers))).toEqual([404, "scope_not_found"]);
+    });
+  });
+});
+
+describe("C156 lastError names no hidden file to a non-owner", () => {
+  async function refused(w: ResumosWorld, how: "hidden" | "excluded") {
+    const aberta = w.note(
+      path.join(w.projetos, "aberta.md"),
+      "# Aberta\n\n## Fato\n\nO Atlas existe.\n",
+      PAST + 2000,
+    );
+    const dir = path.join(w.projetos, how === "hidden" ? "sigilo" : "privado");
+    const fechada = w.note(
+      path.join(dir, "fechada.md"),
+      "# Fechada\n\n## Fato\n\nO Sigilo existe.\n",
+      PAST + 1000,
+    );
+    await w.index();
+    // the run cites both files, each one readable when it started
+    await w.summarize(AREA, {
+      v: 1,
+      paragraphs: [
+        {
+          text: "O Atlas e o Sigilo existem.",
+          citations: [
+            { path: aberta, section: "Fato" },
+            { path: fechada, section: "Fato" },
+          ],
+        },
+      ],
+    });
+    w.update((s) => {
+      if (how === "hidden") s.folderAccess = [{ path: dir, agents: "hide", devices: "hide" }];
+      else s.excludes = [...s.excludes, "privado"];
+    });
+    await w.index();
+    return { aberta, fechada };
+  }
+
+  for (const how of ["hidden", "excluded"] as const)
+    it(`C156 a file now ${how}: the owner reads the real reason with its path; a device and mcp read the redacted one, never the path or the name`, async () => {
+      await fresh(async (w) => {
+        const { fechada } = await refused(w, how);
+        const owner = await w.read("area", "Projetos");
+        expect(owner.body.lastError, JSON.stringify(owner.body)).toContain(fechada);
+        const list = await w.list();
+        expect(list.body.items.find((i: Json) => i.scope.id === "Projetos").lastError).toContain(fechada);
+        for (const [who, headers] of [
+          ["device", w.device(["content"])],
+          ["mcp", mcpOf(w)],
+        ] as const) {
+          const one = await w.read("area", "Projetos", headers);
+          expect(one.status, who).toBe(200);
+          expect(one.body.lastError, who).toBe(
+            "O último resumo cita um arquivo que não pode ser mostrado aqui.",
+          );
+          const row =
+            who === "device"
+              ? (await w.list(headers)).body.items.find((i: Json) => i.scope.id === "Projetos")
+              : { lastError: one.body.lastError };
+          expect(row.lastError, who).toBe(one.body.lastError);
+          expect(JSON.stringify([one.body, row]), who).not.toMatch(/fechada|sigilo|privado/i);
+        }
+      });
+    });
+});

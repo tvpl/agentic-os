@@ -1791,3 +1791,13 @@ Status of batch F6 (C153-C160, the round 4 fixes and the canary sweep):
   (C133, C139, C147, C150, C152) now say `{ owner: true }`, no assertion dropped. The check with `readableRows` returning
   every row (scratch worktree) fails 5 of the 7 new cases (the two controls pass). Proofs: `entidades.access` (C153 2),
   `entidades.layer` (C153 4), `entidades.mcp` (C153 1)
+- C154, the summaries never name a context the caller cannot reach: closed. The summaries routes read the scopes from the
+  caller's own settings (`view.settings`: a context whose paths are all hidden is dropped there), and an area whose every
+  indexed folder is hidden from the caller is dropped by `areaHidden` (the canary's find: a device listed it by name); the
+  owner's view is the settings as they are. The principal `mcp` is served the one summary (its tool's route), not the list,
+  and a run's `rc_` is served neither. With the old `summaries.ts` (scratch worktree) 3 of the 4 cases fail (the owner's
+  control passes). Proofs: `resumos.routes` (C154 3), `entidades.mcp` (C154 1)
+- C156, `lastError` names no hidden file to a non-owner: closed. No code changed: the redaction (`HIDDEN_REASON`) was there with
+  no case. A summary whose newest run cited a file now hidden, and one now excluded, answer the owner the real reason with the
+  path, and a device and `mcp` the redacted one, in the detail and in the list. With the redaction removed (scratch worktree)
+  both cases fail. Proof: `resumos.routes` (C156 2)

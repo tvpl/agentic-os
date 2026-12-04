@@ -42,10 +42,20 @@ function readSummary(
   kind: ScopeKind,
   id: string,
 ): ReturnType<typeof summaryOf> {
-  const settings = ctx.settings();
-  const scope = resolveSummaryScope({ paths: ctx.paths, settings }, kind, id);
+  // The scopes as the caller's own settings have them: a context whose paths are all hidden from it is none, and neither is
+  // an area whose indexed folders all are.
+  const scope = areaHidden(ctx, view, kind, id)
+    ? null
+    : resolveSummaryScope({ paths: ctx.paths, settings: view.settings }, kind, id);
   if (!scope) throw httpError(404, `No ${kind} is named ${id}.`, "scope_not_found");
   return summaryOf(ctx, view, scope);
+}
+
+/** Whether `id` is an area every indexed folder of which is hidden from the caller (the owner: never). */
+function areaHidden(ctx: AppContext, view: AccessView, kind: ScopeKind, id: string): boolean {
+  if (kind !== "area" || view.audience === null) return false;
+  const holds = (folders: ReadonlyArray<{ area: string | null }>) => folders.some((f) => f.area === id);
+  return holds(ctx.settings().indexedFolders) && !holds(view.settings.indexedFolders);
 }
 
 function summaryOf(
@@ -201,9 +211,11 @@ export function registerSummaryRoutes(app: FastifyInstance, ctx: AppContext): vo
 
   bind(app, "memory.summaries.list", async (_input, req) => {
     const view = accessView(ctx, req.principal);
-    const settings = ctx.settings();
+    const settings = view.settings;
     const scopes: Array<[ScopeKind, string]> = [
-      ...settings.areas.map((a): [ScopeKind, string] => ["area", a]),
+      ...settings.areas
+        .filter((a) => !areaHidden(ctx, view, "area", a))
+        .map((a): [ScopeKind, string] => ["area", a]),
       ...settings.contexts.map((c): [ScopeKind, string] => ["context", c.id]),
     ];
     const items = scopes.map(([kind, id]) => {
