@@ -1825,3 +1825,20 @@ Status of batch F6 (C153-C160, the round 4 fixes and the canary sweep):
   (the owner's recall reaches it, so the filter has something to hide). The CLI recall and `mordomo eval` read as the owner and
   pass `owner: true` for their own graph; they have no hidden folder. With the default non-strict, the 3 layer cases and the
   type test fail (scratch worktree). Proofs: `entidades.layer` (C159 3), `perguntar.routes` (C159 1), `typetests` (tsc, exit 0)
+- C160, the canary sweep: closed. `tests/entidades.canary.test.ts` plants one sentinel in each of 15 sources (a hidden note's title,
+  alias, tag and text, two hidden-only terms the owner merged and renamed, the hidden folder's name, a hidden profile a
+  readable note links to by wikilink, a context and an area whose paths are all hidden, an `add` and its alias, an `add`
+  whose alias a readable note says, a rejected suggestion's norm, a batch's `known`), and calls 22 routes as a device, a run's
+  `rc_` and `mcp` (66 cells, each named in its title) and 17 calls of the MCP tools `entities`, `entity`, `summary`,
+  `search`, `links`, `recall` and `note_read` as `mcp`; a sentinel is found by its words (lower case, no accents, other
+  characters one space), so a norm or a key built from it is found too, and the caller's own request is taken out of what it
+  gets back. Controls: the owner is answered `200` by every route cell, and the owner's answers together hold all 15
+  sentinels (none is planted where nothing could show it); every non-owner still reads the visible entity, the open note and
+  the alias of the `add`, and is refused the owner's suggestions. It was run first against `463ab33`: 17 cells failed, which
+  were four leaks, listed in the report: the two the verifier reproduced (C153, C154) and two it had not found, **the hidden
+  area's name** in `GET /api/memory/summaries` for a device (closed with C154's `areaHidden`) and **the batch's `known`** in
+  `GET /api/runs/:id` for a device, which held the title of a hidden note's link entity (closed by C153) and the owner's
+  rejected suggestion norm (a rejected name is the owner's text and AC 92 hands it to the provider, so the run's
+  read for a device now leaves the `known` input of a `brain-entities` run empty: `routes/runs.ts`, the provider's own input
+  and the owner's reading are unchanged). Put back one at a time in scratch worktrees, the link filter fails 20 cells, the
+  old `summaries.ts` 4, the old `runs.ts` 1 and the rename filter 9. Proof: `entidades.canary` (C160 88)

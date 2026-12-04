@@ -29,6 +29,20 @@ function framed<T extends { type: RunFrameType }>(frame: T): T & { v: number } {
   return { ...frame, v: currentRunFrameVersion(frame.type) };
 }
 
+/**
+ * The `known` input of a batch of entity suggestions is the names the owner has accepted or rejected (AC 92), handed to the
+ * provider and kept in the run's request; a caller that is not the owner (a paired device) reads the run without it.
+ */
+function withoutKnownNames<T extends { skillSlug?: string | null; request?: unknown }>(
+  run: T,
+  redact: boolean,
+): T {
+  const request = run.request as { kind?: string; inputs?: Record<string, string> } | null | undefined;
+  if (!redact || run.skillSlug !== "brain-entities" || request?.kind !== "skill" || !request.inputs?.known)
+    return run;
+  return { ...run, request: { ...request, inputs: { ...request.inputs, known: "" } } };
+}
+
 export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
   bind(app, "runs.list", async ({ query: q }, req, reply) => {
     // Body stays a plain array (other views depend on it); the total for pagination travels in a header.
@@ -52,7 +66,10 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   bind(app, "runs.get", async ({ params: { id } }, req) => {
     const run = visibleRun(id, req);
-    return { run, events: ctx.runs.eventsFor(id).map((e) => e.event) };
+    return {
+      run: withoutKnownNames(run, redactorFor(ctx, req.principal) !== null),
+      events: ctx.runs.eventsFor(id).map((e) => e.event),
+    };
   });
 
   /**
