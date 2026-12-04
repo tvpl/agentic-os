@@ -1653,3 +1653,16 @@ name>`, Landing 2b), so no Landing row: a key already differs between audiences 
   `rename` with an empty, spaces-only or missing name (`validation`); a written `rename` (trimmed, the shown name changes
   and the key does not); an unknown `key` (for each action that takes one) and an unknown `other` (`not_found`). Proof:
   `entidades.layer` (C151 5)
+
+- **Boundary (batch F4):** C150-C151 closed at `31b9afa` (C150 at `b95c284`, C151 at `31b9afa`). On that tree `npm run build`, `npm run
+typecheck`, `npm run lint` and `npm run bundle:check` exit 0; every `Proof:` line of C150-C151 passes run alone and runs only its
+  check's cases (C150 2 + 5 + 1, C151 5); `npx vitest run` at the root has one failure, `tests/paineis.refresh.test.ts` C13 (as
+  on the base: 3836 passed, 3 skipped); no UI file changed, so the command-centre suite (2262) and the bundle (645 106 B of JS gzip,
+  88 194 B of CSS gzip) are those of batch F3.
+- **Settled mid-build:** nothing by the owner. Builder decisions inside the approved shape: (a) C150 reverses F3's decision (a) on
+  the shown name only: a non-owner's `add` is unioned only through the names its own rows carry and shown under the first of them
+  (the add's name, else an alias) as the rows write it; its key is `<kind>:<norm of that name>`, the shape Landing 2b already
+  gives, so no Landing row; (b) C151's cases sit in the C148 describe with their own titles. Read, not built: an owner's `rename`
+  of a name only hidden files hold, followed by a `merge` of it into a visible entity, still names that visible entity with the
+  rename's text for a non-owner (`computeEntities` applies a rename by the root of its norm, whoever reads).
+- **Abandoned:** nothing.
