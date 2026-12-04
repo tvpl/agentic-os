@@ -1686,3 +1686,12 @@ sigilo` to `Sigilo Alpha`) followed by a `merge` of it into a visible entity nam
   rows; the owner's view, and a rename of a name the audience reads, are unchanged (the flag's comment says so; its name still
   says "adds", kept to touch no caller). The old `entities.ts` in a scratch worktree fails 4 of the 7 cases (the three controls
   pass). Proofs: `entidades.access` (C152 3), `entidades.layer` (C152 4)
+
+- **Boundary (batch F5):** C152 closed at `7a8bcd3`. On that tree `npm run build`, `npm run typecheck`, `npm run lint` and `npm run
+bundle:check` exit 0; both `Proof:` lines of C152 pass run alone and run only its cases (access 3, layer 4); `npx vitest run`
+  at the root has one failure, `tests/paineis.refresh.test.ts` C13 (as on the base: 3843 passed, 3 skipped); no UI file changed,
+  so the command-centre suite (2262) and the bundle (645 106 B of JS gzip, 88 194 B of CSS gzip) are those of batch F3.
+- **Settled mid-build:** nothing by the owner. Builder decision inside the approved shape: the fix is the one proposed in F4's report
+  (a rename counts for a non-owner only when its norm has a row in the audience's rows), under the existing option. The sweep
+  of every other place an owner's text about a hidden name could reach a non-owner found nothing more to fix (see the report).
+- **Abandoned:** nothing.
