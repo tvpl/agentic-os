@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { notesViewWorld, type Json } from "./helpers/notesViewWorld.js";
@@ -746,6 +747,83 @@ describe("C153 a link to a hidden note, by audience", () => {
       await sees(w, "mcp", mcpOf(w));
       const device = await w.call("GET", "/api/memory/entities?limit=200", undefined, w.device(["content"]));
       expect(device.body.items.map((e: Json) => e.key)).toContain(KEY);
+    });
+  });
+});
+
+describe("C161 every route that tells of a run judges a multi-file run line by line", () => {
+  const SECRET = "ZZ-ACCESS-RUN-SECRET";
+
+  it("C161 a run whose sources are an open file then a file hidden from devices only: its record, its listing, its notification, its session, its events and its artifact text are the owner's; the run's rc_ and mcp are served none of them", async () => {
+    await fresh(async (w, root) => {
+      const closed = path.join(root, "fechado");
+      w.put(path.join(root, "aberta.md"), "# Aberta\n");
+      w.put(path.join(closed, "segredo.md"), `# Segredo\n\n${SECRET}\n`);
+      w.update((s) => {
+        s.folderAccess = [{ path: closed, agents: "read", devices: "hide" }];
+      });
+      await w.index();
+      const sources = [path.join(root, "aberta.md"), path.join(closed, "segredo.md")].join("\n");
+      const record = w.ctx.runs.create({
+        origin: "skill",
+        provider: "claude",
+        prompt: "a summary",
+        request: {
+          version: 1,
+          kind: "skill",
+          skillSlug: "brain-summarize",
+          inputs: { scope: "area:Projetos", sources },
+          mode: "read_only",
+        },
+        model: null,
+        effort: "default",
+        mode: "read_only",
+        timeoutMs: 60_000,
+        profile: "read_only",
+        skillSlug: "brain-summarize",
+        startedBy: "owner",
+        sessionId: null,
+      } as never);
+      const dir = path.join(w.ctx.paths.artifacts, record.id);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "summary.json"), JSON.stringify({ paragraphs: [{ text: SECRET }] }));
+      w.ctx.notifications.add({ kind: "run", title: "Resumo pronto", runId: record.id });
+      const art = `/api/artifacts/file?p=${encodeURIComponent(path.join(dir, "summary.json"))}`;
+      const device = w.device(["content", "monitor", "run", "approve"]);
+
+      // the owner reads the run and the notification
+      expect((await w.call("GET", `/api/runs/${record.id}`)).status).toBe(200);
+      expect(JSON.stringify((await w.call("GET", "/api/notifications")).body)).toContain(record.id);
+
+      for (const url of [`/api/runs/${record.id}`, art, `/api/runs/${record.id}/stream`]) {
+        const res = await w.app.inject({ method: "GET", url, headers: device });
+        expect(res.statusCode, url).toBe(404);
+        expect(res.body, url).not.toContain(SECRET);
+      }
+      for (const url of [
+        "/api/runs?limit=100",
+        "/api/notifications",
+        "/api/artifacts/recent?limit=100",
+        "/api/artifacts/list",
+      ]) {
+        const res = await w.call("GET", url, undefined, device);
+        expect(res.status, url).toBe(200);
+        expect(JSON.stringify(res.body), url).not.toContain(record.id);
+      }
+      for (const headers of [w.run("read_only").headers, mcpOf(w)]) {
+        for (const url of [
+          `/api/runs/${record.id}`,
+          art,
+          "/api/artifacts/recent",
+          "/api/artifacts/list",
+          "/api/sessions",
+          "/api/approvals",
+          "/api/events",
+        ]) {
+          const res = await w.call("GET", url, undefined, headers);
+          expect(res.status, url).toBe(403);
+        }
+      }
     });
   });
 });

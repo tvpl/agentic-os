@@ -300,8 +300,12 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
       const inputs = run.request?.kind === "skill" ? run.request.inputs : {};
       hidden =
         (run.cwd !== null && hiddenPath(run.cwd)) ||
+        // An input may name several files, one per line (a summary's `sources`, a batch's `files`): the run is hidden
+        // when any of them is, not only the first.
         Object.values(inputs).some(
-          (v) => typeof v === "string" && path.isAbsolute(v.trim()) && hiddenPath(v.trim()),
+          (v) =>
+            typeof v === "string" &&
+            v.split(/\r?\n/).some((line) => path.isAbsolute(line.trim()) && hiddenPath(line.trim())),
         );
     }
     runHidden.set(runId, hidden);

@@ -1908,3 +1908,15 @@ bundle:check` and `npx tsc -p typetests/tsconfig.json` exit 0; every `Proof:` li
   Read, not built: `GET /api/settings` for a device still lists `areas`, the name of an area whose indexed folders are all
   hidden from it (the same class, a settings route outside this feature; the canary does not call it).
 - **Abandoned:** nothing.
+
+Status of batch F7 (C161-C163, the round 5 fixes):
+
+- C161, the run files of a summary and of a batch are judged line by line: closed. `hiddenRun` (`access.ts`) judged an input as one path,
+  so a `sources` or `files` input of several newline-joined files was hidden only when its **first** line was; it now judges every
+  line (CR or LF), and a run with any hidden line is hidden from a device in every route that goes through it: the run's record,
+  list, stream, children, sessions, routine history, notifications, approvals, events and the artifact routes (`artifacts/file`,
+  `recent`, `list`, `raw`). A device is answered `404` (`Artifact not found`, `Run not found`), the mechanism's own status for
+  what it is told is not there, not the `403` the check names; the text of the run's files is never served. The run's `rc_` and
+  `mcp` are `403` on every one of these routes (they are served no run route). With the old `access.ts` (scratch worktree)
+  4 of the 5 cases fail (the context whose only path is hidden passes, as its single line was always the first). Proofs:
+  `entidades.access` (C161 1), `resumos.routes` (C161 2), `sugestoes.routes` (C161 1), `entidades.layer` (C161 1)

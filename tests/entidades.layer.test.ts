@@ -23,6 +23,7 @@ import {
   type EntityView,
   type MentionRow,
 } from "../core/src/memory/entities.js";
+import { audienceView, deviceRedactor } from "../apps/api/src/access.js";
 import { notesViewWorld, type NotesViewWorld } from "./helpers/notesViewWorld.js";
 
 /**
@@ -1243,6 +1244,65 @@ describe("C159 computeEntities reads as a non-owner unless it is told it is the 
       ]);
     } finally {
       await world.close();
+    }
+  });
+});
+
+describe("C161 a run is hidden from a device when any line of a multi-file input is", () => {
+  let world: NotesViewWorld;
+  beforeAll(async () => {
+    world = await notesViewWorld("mordomo-entidades-hiddenrun-");
+  });
+  afterAll(async () => {
+    await world.close();
+  });
+
+  it("C161 hiddenRun judges every line of a newline-joined input: a readable first line and a hidden second one hide the run, the order and the line ending do not matter, and a run of readable files is not hidden", () => {
+    const root = world.indexedRoot("acervo");
+    const closed = path.join(root, "fechado");
+    world.update((s) => {
+      s.folderAccess = [{ path: closed, agents: "read", devices: "hide" }];
+    });
+    const open = path.join(root, "aberto.md");
+    const secret = path.join(closed, "segredo.md");
+    const other = path.join(root, "outro.md");
+    const runWith = (inputs: Record<string, string>) =>
+      world.ctx.runs.create({
+        origin: "skill",
+        provider: "claude",
+        prompt: "a run",
+        request: { version: 1, kind: "skill", skillSlug: "brain-summarize", inputs, mode: "read_only" },
+        model: null,
+        effort: "default",
+        mode: "read_only",
+        timeoutMs: 60_000,
+        profile: "read_only",
+        skillSlug: "brain-summarize",
+        startedBy: "owner",
+      } as never).id;
+    const device = deviceRedactor(world.ctx, audienceView(world.ctx, "devices"));
+    const owner = deviceRedactor(world.ctx, audienceView(world.ctx, null));
+    const cases: Array<[string, string, boolean]> = [
+      ["the only line hidden", secret, true],
+      ["the first line hidden", `${secret}\n${open}`, true],
+      ["the second line hidden", `${open}\n${secret}`, true],
+      ["the last of three hidden", `${open}\n${other}\n${secret}`, true],
+      ["a CRLF input, the second hidden", `${open}\r\n${secret}`, true],
+      ["every line readable", `${open}\n${other}`, false],
+      ["a trailing newline, all readable", `${open}\n`, false],
+    ];
+    for (const [what, sources, hidden] of cases) {
+      const id = runWith({ scope: "area:Projetos", sources });
+      expect(device.hiddenRun(id), what).toBe(hidden);
+      expect(owner.hiddenRun(id), `${what} (owner)`).toBe(false);
+      // and what the run emits, writes or is named in follows it
+      const event = { type: "run.event", payload: { runId: id, event: { type: "assistant", text: "x" } } };
+      expect(device.hiddenEvent(event), `${what} (event)`).toBe(hidden);
+      expect(
+        device.hiddenArtifact(path.join(world.ctx.paths.artifacts, id, "summary.json")),
+        `${what} (artifact)`,
+      ).toBe(hidden);
+      expect(device.hiddenNotification({ kind: "run", runId: id }), `${what} (notification)`).toBe(hidden);
     }
   });
 });

@@ -1103,3 +1103,70 @@ describe("C88 the plan's independent test of S8", () => {
     });
   });
 });
+
+describe("C161 a batch that read a file hidden from devices only is not served to a device", () => {
+  const SECRET = "ZZ-BATCH-SECRET";
+  const art = (w: SugestoesWorld, run: string, file: string) =>
+    `/api/artifacts/file?p=${enc(path.join(w.ctx.paths.artifacts, run, file))}`;
+
+  it("C161 the readable note first and the hidden one second in the batch's files: the device is answered 404 for the run and for entities.json, is told of neither in any list, and reads no word of the suggestion; the owner reads all of it", async () => {
+    await fresh(async (w) => {
+      const closed = path.join(w.notas, "fechado");
+      w.update((s) => {
+        s.folderAccess = [{ path: closed, agents: "read", devices: "hide" }];
+      });
+      const t = Date.now() - HOUR;
+      const aberta = w.note(path.join(w.notas, "aberta.md"), "# Aberta\n\nTexto aberto.\n", t + MINUTE);
+      const segredo = w.note(
+        path.join(closed, "segredo.md"),
+        `# Segredo\n\nFalei com Beto Sigiloso e o ${SECRET}.\n`,
+        t,
+      );
+      await w.index();
+      const run = await w.batch({
+        v: 1,
+        suggestions: [suggestion("perfil", "Beto Sigiloso", [[segredo, 3]], { aliases: [SECRET] })],
+      });
+      const files = (w.ctx.runs.get(run)!.request as { inputs: { files: string } }).inputs.files.split("\n");
+      expect(files).toEqual([aberta, segredo]);
+
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      const owner = await w.call("GET", art(w, run, "entities.json"));
+      expect(owner.status).toBe(200);
+      expect(owner.body.content).toContain(SECRET);
+      expect((await w.call("GET", `/api/runs/${run}`)).status).toBe(200);
+
+      const file = await w.call("GET", art(w, run, "entities.json"), undefined, device);
+      expect([file.status, file.body?.message]).toEqual([404, "Artifact not found"]);
+      expect(JSON.stringify(file.body)).not.toContain(SECRET);
+      const got = await w.call("GET", `/api/runs/${run}`, undefined, device);
+      expect(got.status).toBe(404);
+      expect(JSON.stringify(got.body)).not.toMatch(/Beto|ZZ-BATCH|segredo/);
+      expect(
+        (await w.app.inject({ method: "GET", url: `/api/runs/${run}/stream`, headers: device })).statusCode,
+      ).toBe(404);
+      for (const url of [
+        "/api/artifacts/recent?limit=50",
+        "/api/artifacts/list",
+        "/api/runs?limit=50",
+        "/api/memory/entities?limit=200",
+      ]) {
+        const res = await w.call("GET", url, undefined, device);
+        expect(res.status, url).toBe(200);
+        const text = JSON.stringify(res.body);
+        expect(text, url).not.toContain(run);
+        expect(text, url).not.toMatch(/Beto|ZZ-BATCH|segredo/);
+      }
+      // the batch itself is the owner's: a device is refused its list
+      expect(code(await w.list(device))).toEqual([403, "owner_only"]);
+
+      for (const headers of [w.run("read_only").headers, mcpOf(w)]) {
+        for (const url of [`/api/runs/${run}`, art(w, run, "entities.json")]) {
+          const res = await w.call("GET", url, undefined, headers);
+          expect(res.status, url).toBe(403);
+          expect(JSON.stringify(res.body), url).not.toContain(SECRET);
+        }
+      }
+    });
+  });
+});

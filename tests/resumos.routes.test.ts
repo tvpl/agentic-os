@@ -757,3 +757,107 @@ describe("C156 lastError names no hidden file to a non-owner", () => {
       });
     });
 });
+
+describe("C161 a summary run that read a file hidden from devices only is not served to a device", () => {
+  const SECRET = "ZZ-RUN-SECRET";
+  const art = (w: ResumosWorld, run: string, file: string) =>
+    `/api/artifacts/file?p=${encodeURIComponent(path.join(w.ctx.paths.artifacts, run, file))}`;
+
+  it("C161 the readable file comes first and the hidden one second in the run's sources: the device is answered 404 for the run, its artifact files and its stream, is told of no artifact of it, and reads no word of it; the owner reads all of it", async () => {
+    await fresh(async (w) => {
+      const closed = path.join(w.projetos, "fechado");
+      w.update((s) => {
+        s.folderAccess = [{ path: closed, agents: "read", devices: "hide" }];
+      });
+      // the readable note is the newer one, so it is the first line of the run's sources
+      const aberta = w.note(
+        path.join(w.projetos, "aberta.md"),
+        "# Aberta\n\n## Fato\n\nTexto aberto.\n",
+        PAST + 2000,
+      );
+      const segredo = w.note(
+        path.join(closed, "segredo.md"),
+        `# Segredo\n\n## Parte\n\n${SECRET} só do dono.\n`,
+        PAST + 1000,
+      );
+      await w.index();
+      const run = await w.summarize(AREA, {
+        v: 1,
+        paragraphs: [
+          paragraph(aberta, "Fato", "texto aberto"),
+          paragraph(segredo, "Parte", `${SECRET} resumo do segredo`),
+        ],
+      });
+      const sources = (w.ctx.runs.get(run)!.request as { inputs: { sources: string } }).inputs.sources.split(
+        "\n",
+      );
+      expect(sources).toEqual([aberta, segredo]);
+
+      // the owner reads the run, its summary file and its listing
+      expect((await w.call("GET", `/api/runs/${run}`)).status).toBe(200);
+      const file = await w.call("GET", art(w, run, "summary.json"));
+      expect(file.status).toBe(200);
+      expect(file.body.content).toContain(SECRET);
+      expect(JSON.stringify((await w.call("GET", "/api/artifacts/recent?limit=50")).body)).toContain(run);
+
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      const unknown = await w.call(
+        "GET",
+        art(w, "00000000-0000-4000-8000-000000000000", "summary.json"),
+        undefined,
+        device,
+      );
+      for (const name of ["summary.json", "proposal.json"]) {
+        const res = await w.call("GET", art(w, run, name), undefined, device);
+        expect([res.status, res.body?.message], name).toEqual([404, "Artifact not found"]);
+        expect(JSON.stringify(res.body), name).not.toContain(SECRET);
+      }
+      expect(unknown.status).toBe(404);
+      const got = await w.call("GET", `/api/runs/${run}`, undefined, device);
+      expect(got.status).toBe(404);
+      expect(JSON.stringify(got.body)).not.toContain(SECRET);
+      const stream = await w.app.inject({ method: "GET", url: `/api/runs/${run}/stream`, headers: device });
+      expect(stream.statusCode).toBe(404);
+      for (const url of ["/api/artifacts/recent?limit=50", "/api/artifacts/list", "/api/runs?limit=50"]) {
+        const res = await w.call("GET", url, undefined, device);
+        expect(res.status, url).toBe(200);
+        const text = JSON.stringify(res.body);
+        expect(text, url).not.toContain(run);
+        expect(text, url).not.toContain(SECRET);
+        expect(text, url).not.toContain("segredo.md");
+      }
+      // the summary route drops the paragraph, as before
+      const summary = await w.read("area", "Projetos", device);
+      expect(JSON.stringify(summary.body)).not.toContain(SECRET);
+
+      // the run's rc_ and mcp are served no run route at all
+      for (const headers of [w.run("read_only").headers, mcpOf(w)]) {
+        for (const url of [`/api/runs/${run}`, art(w, run, "summary.json"), "/api/artifacts/recent"]) {
+          const res = await w.call("GET", url, undefined, headers);
+          expect(res.status, url).toBe(403);
+          expect(JSON.stringify(res.body), url).not.toContain(SECRET);
+        }
+      }
+    });
+  });
+
+  it("C161 a context whose only path is the folder hidden from devices: the run is hidden from the device and served to the owner", async () => {
+    await fresh(async (w) => {
+      const closed = path.join(w.projetos, "fechado");
+      w.update((s) => {
+        s.folderAccess = [{ path: closed, agents: "read", devices: "hide" }];
+        s.contexts = [{ id: "so-fechado", name: "Só fechado", paths: [closed] }];
+      });
+      const segredo = w.note(path.join(closed, "segredo.md"), `# Segredo\n\n## Parte\n\n${SECRET}.\n`, PAST);
+      await w.index();
+      const run = await w.summarize(
+        { kind: "context", id: "so-fechado" },
+        { v: 1, paragraphs: [paragraph(segredo, "Parte", SECRET)] },
+      );
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      expect((await w.call("GET", `/api/runs/${run}`)).status).toBe(200);
+      expect((await w.call("GET", `/api/runs/${run}`, undefined, device)).status).toBe(404);
+      expect((await w.call("GET", art(w, run, "summary.json"), undefined, device)).status).toBe(404);
+    });
+  });
+});
