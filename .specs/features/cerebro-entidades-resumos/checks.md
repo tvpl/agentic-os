@@ -1920,3 +1920,9 @@ Status of batch F7 (C161-C163, the round 5 fixes):
   `mcp` are `403` on every one of these routes (they are served no run route). With the old `access.ts` (scratch worktree)
   4 of the 5 cases fail (the context whose only path is hidden passes, as its single line was always the first). Proofs:
   `entidades.access` (C161 1), `resumos.routes` (C161 2), `sugestoes.routes` (C161 1), `entidades.layer` (C161 1)
+- C163, the lower-weight cases: closed. No code changed. The agents' batch `known`, read from the run's request, holds the readable
+  entity (`aberta`) and not the title of a hidden note a readable note links to (with the `link` filter removed, in a scratch
+  worktree, the case fails); a run's `rc_` is `403 forbidden` on the summaries' list, a context and an area, with no context
+  name in the body; `GET /api/memory/entities?file=<id of a note hidden from the audience>` is `200` with no item and `total
+0` for a device, a run's `rc_` and `mcp`, the body of a note with no entities, and the owner lists that note's entity.
+  Proofs: `entidades.access` (C163 2), `resumos.routes` (C163 1)

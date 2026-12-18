@@ -861,3 +861,27 @@ describe("C161 a summary run that read a file hidden from devices only is not se
     });
   });
 });
+
+describe("C163 a run's credential is refused the summaries with the exact code", () => {
+  it("C163 GET /api/memory/summaries and /api/memory/summaries/context/<id> as a run's rc_ answer 403 forbidden, with no context name in the body", async () => {
+    await fresh(async (w) => {
+      const hidden = path.join(w.projetos, "sigilo");
+      w.note(path.join(hidden, "b.md"), "# B\n", PAST);
+      w.update((s) => {
+        s.contexts = [{ id: "so-oculto", name: "Só oculto", paths: [hidden] }];
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "hide" }];
+      });
+      await w.index();
+      const run = w.run("read_only").headers;
+      for (const url of [
+        "/api/memory/summaries",
+        "/api/memory/summaries/context/so-oculto",
+        "/api/memory/summaries/area/Projetos",
+      ]) {
+        const res = await w.call("GET", url, undefined, run);
+        expect(code(res), url).toEqual([403, "forbidden"]);
+        expect(JSON.stringify(res.body), url).not.toContain("Só oculto");
+      }
+    });
+  });
+});

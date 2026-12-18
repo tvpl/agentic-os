@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { notesViewWorld, type Json } from "./helpers/notesViewWorld.js";
 import { memoriaWorld, type MemoriaWorld } from "./helpers/memoriaWorld.js";
+import { sugestoesWorld } from "./helpers/sugestoesWorld.js";
 
 /**
  * .specs/features/cerebro-entidades-resumos, batch A, S1 by audience at the boundary: the term threshold counts the files
@@ -823,6 +824,81 @@ describe("C161 every route that tells of a run judges a multi-file run line by l
           const res = await w.call("GET", url, undefined, headers);
           expect(res.status, url).toBe(403);
         }
+      }
+    });
+  });
+});
+
+describe("C163 the lower-weight cases of round 5", () => {
+  it("C163 the agents' batch known carries no hidden link title: with Maria Secreta only in a note hidden from agents that a readable note links to, the batch's known holds the readable entity and not the title", async () => {
+    const w = await sugestoesWorld("mordomo-entidades-known-");
+    try {
+      const hidden = path.join(w.notas, "sigilo");
+      const t = Date.now() - 3_600_000;
+      w.note(path.join(w.notas, "a.md"), "# A\n\nFalei com [[maria]] hoje.\nnotas #aberta\n", t);
+      w.note(
+        path.join(hidden, "maria.md"),
+        "---\ntype: profile\ntitle: Maria Secreta\n---\nficha fechada.\n",
+        t,
+      );
+      w.update((s) => {
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "read" }];
+      });
+      await w.index();
+      // the owner's entity of the link row exists (the filter has something to hide)
+      expect(
+        (await w.call("GET", "/api/memory/entities?q=maria")).body.items.map((e: Json) => e.key),
+      ).toEqual(["perfil:maria secreta"]);
+      w.note(path.join(w.notas, "novo.md"), "# Novo\n\nTexto novo.\n", Date.now() + 60_000);
+      await w.index();
+      const started = await w.start();
+      expect(started.status, JSON.stringify(started.body)).toBe(202);
+      await w.settle(started.body.id);
+      const request = w.ctx.runs.get(started.body.id)!.request;
+      const known = request?.kind === "skill" ? (request.inputs.known ?? "") : "";
+      expect(known.split("\n")).toContain("aberta");
+      expect(known).not.toMatch(/maria|secreta/i);
+    } finally {
+      await w.close();
+    }
+  });
+
+  it("C163 the entities of a note hidden from the audience: ?file=<its id> is 200 with no item and total 0 for a device, a run's rc_ and mcp, as for a note with no entities; the owner lists them", async () => {
+    await fresh(async (w, root) => {
+      const hidden = path.join(root, "sigilo");
+      const closed = w.put(
+        path.join(hidden, "n.md"),
+        "---\ntype: profile\ntitle: Maria Secreta\n---\nficha.\n",
+      );
+      const open = w.put(path.join(root, "aberta.md"), "notas #aberta\n");
+      const bare = w.put(path.join(root, "vazia.md"), "sem nada.\n");
+      w.update((s) => {
+        s.folderAccess = [{ path: hidden, agents: "hide", devices: "hide" }];
+      });
+      await w.index();
+      const idOf = (file: string) =>
+        (w.ctx.db.prepare("SELECT id FROM files WHERE path = ?").get(file) as { id: number }).id;
+      const owner = await w.call("GET", `/api/memory/entities?file=${idOf(closed)}`);
+      expect(owner.body.items.map((e: Json) => e.key)).toEqual(["perfil:maria secreta"]);
+      for (const [who, headers] of [
+        ["device", w.device(["content"])],
+        ["run", w.run("read_only").headers],
+        ["mcp", mcpOf(w)],
+      ] as const) {
+        const hiddenFile = await w.call(
+          "GET",
+          `/api/memory/entities?file=${idOf(closed)}`,
+          undefined,
+          headers,
+        );
+        const noEntities = await w.call("GET", `/api/memory/entities?file=${idOf(bare)}`, undefined, headers);
+        expect([hiddenFile.status, hiddenFile.body.items, hiddenFile.body.total], who).toEqual([200, [], 0]);
+        expect(hiddenFile.body, who).toEqual(noEntities.body);
+        const openFile = await w.call("GET", `/api/memory/entities?file=${idOf(open)}`, undefined, headers);
+        expect(
+          openFile.body.items.map((e: Json) => e.key),
+          who,
+        ).toEqual(["tag:aberta"]);
       }
     });
   });
