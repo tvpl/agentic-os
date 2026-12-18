@@ -4,7 +4,7 @@ Profile: ui
 Plan: `.specs/features/cerebro-entidades-resumos/plan.md`
 Design: `.specs/features/cerebro-entidades-resumos/design.md` (binding for the screens of S6, S7 and the S8 section)
 
-160 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C152 of `## Correções da rodada 3` and C153-C160 of `## Correções da rodada 4`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
+163 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C152 of `## Correções da rodada 3` and C153-C160 of `## Correções da rodada 4` and C161-C163 of `## Correções da rodada 5`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
 owner on 24/11/2026 and S8 approved the same day (AD-054)
 
 The plan's slices are kept: S1-S5 and S8 are the core and the API, "Cross-cutting, API" holds what every new or changed route
@@ -980,6 +980,39 @@ test title; the owner's control run finds every sentinel the owner should see, s
 4: seven leaks of one class in five rounds)
 Proof: `npx vitest run tests/entidades.canary.test.ts -t "C160 "`
 
+**C161** - The run files of a summary and of a suggestion batch are judged line by line for the three non-owner audiences: with a folder
+`{agents: read, devices: hide}` holding the only file a summary run's `sources` and a batch's `files` name, a device cannot read what
+the run wrote or was given through any route that serves a run: `GET /api/artifacts/file?p=<run>/summary.json` and
+`<run>/entities.json` (`403`, never the text), `artifacts/recent` and `artifacts/list` (the run's files are not listed), `GET
+/api/runs/:id` (`request.inputs.sources` and `request.inputs.files` carry no hidden path), the run's events; the same with a
+folder hidden from agents only for the run's `rc_` and `mcp` where those routes allow them; a run whose inputs name several
+files is hidden when **any** of them is hidden from the caller (`hiddenRun` judges every line of a newline-joined input, not
+only the first path: `apps/api/src/access.ts:300-306`), at its own layer (`hiddenRun` with a first line readable and a
+second hidden) and at the boundary; the owner reads all of it (round 5 gap 1, reproduced; AC 33, AC 63)
+Proof: `npx vitest run tests/entidades.access.test.ts -t "C161 "`
+Proof: `npx vitest run tests/resumos.routes.test.ts -t "C161 "`
+Proof: `npx vitest run tests/sugestoes.routes.test.ts -t "C161 "`
+Proof: `npx vitest run tests/entidades.layer.test.ts -t "C161 "`
+
+**C162** - The canary does what C160 says (round 5 gap 2, one clause each): it plants the source it listed and left out, a hidden file read
+by a failed summary run, and writes a real accepted summary and a real suggestion batch so that the summary cells read `fresh`
+or `stale` with non-empty `paragraphs`, `sources`, `changes`, `run` and `lastError` and the suggestions cells list a pending
+suggestion; it plants a folder hidden from devices only and one hidden from agents only (`{agents: read, devices: hide}` and
+the reverse), and reads the run files of C161 (`artifacts/file`, `artifacts/recent`, `artifacts/list`, `runs/:id`) as part of
+the table; it asserts presence as well as absence (a visible entity must be listed and a hidden-only one must not, so a mutant
+that filters by the wrong norm set fails in the canary alone: the `q` over `e.norms` mutant of `listEntities` must fail at least
+one canary cell); every MCP tool cell has an owner control that finds its sentinel, and a cell that is `403` by route says so in
+its title; the 40 fields of the round 4 table are a literal array in the test and every field is mapped to the cells that
+cover it (a field with no cell fails the test)
+Proof: `npx vitest run tests/entidades.canary.test.ts -t "C162 "`
+
+**C163** - The lower-weight cases of round 5: C153's `known` clause has an assertion (the agents' batch `known` carries no hidden link
+title) over a `link` row, in the access file; C154's run clause asserts the exact `403` (`forbidden`) and not `not.toBe(200)`;
+`GET /api/memory/entities?file=<id of a note hidden from the audience>` for the three non-owner audiences lists nothing (`200`
+with `total: 0`, the same as a note without entities), never an entity of that hidden note; for the owner it lists them
+Proof: `npx vitest run tests/entidades.access.test.ts -t "C163 "`
+Proof: `npx vitest run tests/resumos.routes.test.ts -t "C163 "`
+
 Readings of round 1's lower-weight notes, settled by the orchestrator (for the owner's screen session, `STATE.md`, Perguntas ao
 dono): the stale sentence and the row follow the table's template and have no singular form ("1 fontes mudaram"); the off state of
 Entidades also drops the search field and the AI card, while C114 claims only that the header and the support line stay; the
@@ -1032,6 +1065,19 @@ the canary sweep, so that a hidden-only text planted anywhere fails a test inste
 verifier's lower-weight notes stay the owner's: `suggestionKnown` handing every rejected norm (not a finding against C78 or AC
 105), and C149's nameless row (a state design.md does not draw).
 
+## Correções da rodada 5
+
+Written by the orchestrator on 18/12/2026 from `verification.md` round 5 (FAIL at `a1414cd`: 158 of 160 checks PASS, C153 and C160
+partial, five faults injected and five killed, one reproduced leak). The owner chose, on 18/12/2026, one more round of fix and
+verification (a round 6, beyond the bound, authorized). The fix is one batch (F7). The reproduced leak is of a kind the
+canary did not plant (a folder hidden from devices only, read through the run files), which is why C162 widens the canary
+as well as C161 closing the leak.
+
+Left for the owner, not changed: a device's `GET /api/settings` lists the name of an area whose indexed folders are all hidden
+(`apps/api/src/access.ts:140-150`; the area names are configuration, and the device reads them today, outside this feature's
+routes), so C154's area clause hides a name that is public one route away. It stays as defence in depth (STATE.md, Perguntas ao
+dono 7).
+
 ## Coverage
 
 | Set (size)                                                                          | Member -> proof                                                                                                                                                                                                                           | Unproven |
@@ -1057,6 +1103,7 @@ verifier's lower-weight notes stay the owner's: `suggestionKnown` handing every 
 | `add` entity by audience (4)                                                        | owner C147 · device C147 · run C147 · `mcp` C147                                                                                                                                                                                          | -        |
 | answer fields a non-owner gets (40)                                                 | C160, table-driven over all 40 fields of the round 4 sibling-hunt table in `verification.md` (the enumeration lives in the test), with C36, C134, C146, C147, C150, C152, C153, C154, C156, C157, C158 and C159 as the field-level proofs | -        |
 | non-owner audiences for a hidden context (3)                                        | device C154, C158 · run C154, C158 · `mcp` C154, C158                                                                                                                                                                                     | -        |
+| run files a device reads (4 routes)                                                 | `artifacts/file` C161 · `artifacts/recent` C161 · `artifacts/list` C161 · `runs/:id` C161                                                                                                                                                 | -        |
 | right-aligned items (5)                                                             | toggle C138 · ask-now button C138 · accept/reject C138 · list-row count C138 · summary-row button C138                                                                                                                                    | -        |
 | gallery stories (2 views)                                                           | Entidades C145 · Resumos C145                                                                                                                                                                                                             | -        |
 | summary check rows (10)                                                             | not a source C60 · section C60 · policy C60 · hidden C60 · size C60 · paragraphs C60 · 0 citations C60 · 7 citations C60 · text C60 · JSON/v C60                                                                                          | -        |
