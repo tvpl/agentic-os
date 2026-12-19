@@ -4,7 +4,7 @@ Profile: ui
 Plan: `.specs/features/cerebro-entidades-resumos/plan.md`
 Design: `.specs/features/cerebro-entidades-resumos/design.md` (binding for the screens of S6, S7 and the S8 section)
 
-163 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C152 of `## Correções da rodada 3` and C153-C160 of `## Correções da rodada 4` and C161-C163 of `## Correções da rodada 5`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
+165 checks (C1-C132, C133 of `## Correções do lote F`, C134-C146 of `## Correções da rodada 1`, C147-C149 of `## Correções da rodada 2` and C150-C152 of `## Correções da rodada 3` and C153-C160 of `## Correções da rodada 4` and C161-C163 of `## Correções da rodada 5` and C164-C165 of `## Correções da rodada 6`) in 8 slices + cross-cutting · 10 one-way doors · open questions: none, the plan's two answered by the
 owner on 24/11/2026 and S8 approved the same day (AD-054)
 
 The plan's slices are kept: S1-S5 and S8 are the core and the API, "Cross-cutting, API" holds what every new or changed route
@@ -1013,6 +1013,24 @@ with `total: 0`, the same as a note without entities), never an entity of that h
 Proof: `npx vitest run tests/entidades.access.test.ts -t "C163 "`
 Proof: `npx vitest run tests/resumos.routes.test.ts -t "C163 "`
 
+**C164** - The redaction of the batch's `known` input for a device has a proof that reaches it and a canary cell that fails without it:
+with a batch whose every `files` entry a device may read, and a `known` input that carries a name only a file hidden from devices
+(readable by agents) holds, `GET /api/runs/:id` for the device returns the run with `request.inputs.known` redacted (the real
+text of `known` is in no field of the answer), and the run's `rc_` and `mcp` get `403` as before; the owner reads the real
+`known`; `withoutKnownNames` (`apps/api/src/routes/runs.ts`) removed in a scratch worktree fails this check **and** at least
+one canary cell (the batch the canary plants has files the device reads, so the device reaches the run) (round 6 gap 1,
+fault F6 survived: with the redaction removed all 205 canary cells passed; AC 33, C160)
+Proof: `npx vitest run tests/sugestoes.routes.test.ts -t "C164 "`
+Proof: `npx vitest run tests/entidades.canary.test.ts -t "C164 "`
+
+**C165** - The summary routes do not hand a device the id of a run the same device is told does not exist: `GET /api/memory/summaries/:kind/:id`
+omits `run` (the id, provider and times) for a caller when `hiddenRun(run.id)` judges the run hidden from it, and serves it when
+the caller may read the run; the owner always gets it; the MCP tool `summary` carries no run id either way; with that id withheld,
+a device's `POST /api/runs/<id>/retry` of a guessed id is a pre-existing path left to the owner (STATE.md, Perguntas ao dono 8)
+(round 6 gap 2; `apps/api/src/routes/summaries.ts` ~152-158, AC 33, AC 63)
+Proof: `npx vitest run tests/resumos.routes.test.ts -t "C165 "`
+Proof: `npx vitest run tests/entidades.canary.test.ts -t "C165 "`
+
 Readings of round 1's lower-weight notes, settled by the orchestrator (for the owner's screen session, `STATE.md`, Perguntas ao
 dono): the stale sentence and the row follow the table's template and have no singular form ("1 fontes mudaram"); the off state of
 Entidades also drops the search field and the AI card, while C114 claims only that the header and the support line stay; the
@@ -1077,6 +1095,22 @@ Left for the owner, not changed: a device's `GET /api/settings` lists the name o
 (`apps/api/src/access.ts:140-150`; the area names are configuration, and the device reads them today, outside this feature's
 routes), so C154's area clause hides a name that is public one route away. It stays as defence in depth (STATE.md, Perguntas ao
 dono 7).
+
+## Correções da rodada 6
+
+Written by the orchestrator on 19/12/2026 from `verification.md` round 6 (FAIL at `3c115ec`: all 209 proof lines pass, the five
+round 5 mutants each killed by the canary alone, one redaction without a proof and one run id handed to a device). The owner
+chose, on 19/12/2026, to fix and close the feature by escalation without a round 7 (as C1, C5, C6, C6b and C9 did): batch F8,
+whose tests are proven by the builder alone.
+
+- The text of C161, corrected: the check names `403` for a device; the code and its cases give `404` ("Run not found", "Artifact
+  not found"), the mechanism's own told-it-does-not-exist status, and `403` for the run's `rc_` and `mcp`. The rule is
+  unchanged; this is the literal.
+- The canary (C160) changes: its batch must now hold files a device may read, so the device reaches the run and the `known` redaction
+  (C164); its `notifications` cell and the agents' batch `known` get a cell each, the cell the verifier found absent.
+- Recorded for the owner, not changed (STATE.md, Perguntas ao dono 8): `retry` and `cancel` of a run a device is told does not
+  exist have no `visibleRun` guard (`apps/api/src/routes/runs.ts` ~156-170, before this feature); `FIELDS` is a literal table,
+  so a new field fails nothing until a row is added.
 
 ## Coverage
 
@@ -1946,7 +1980,7 @@ Status of batch F7 (C161-C163, the round 5 fixes):
 
 - **Boundary (batch F7):** C161-C163 closed at `ab7025b` (C161 at `83f586d`, C163 at `476484d`, C162 at `ab7025b`). On that tree `npm run build`,
   `npm run typecheck`, `npm run lint`, `npm run bundle:check` and `npx tsc -p typetests/tsconfig.json` exit 0; every `Proof:` line of
-  C161-C163 passes run alone and runs only its check's cases (C161 1 + 2 + 1 + 1, C162 58, C163 2 + 1; the C160 cases of the
+  checks 161 to 163 pass run alone and run only their cases (C161 1 + 2 + 1 + 1, C162 58, C163 2 + 1; the C160 cases of the
   same file are 147); `npx vitest run` at the root has one failure, `tests/paineis.refresh.test.ts` C13 (as on the base: 4078
   passed, 3 skipped); the command-centre suite passes (2262); no UI file changed, so the bundle (645 106 B of JS gzip, 88 194 B
   of CSS gzip) is that of batch F3. Routes 185, no event, migration or route added.
