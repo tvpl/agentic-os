@@ -1997,3 +1997,25 @@ Status of batch F7 (C161-C163, the round 5 fixes):
   `run` scope can `POST /api/runs/:id/cancel` a run it is told does not exist (`{ cancelled: true }`), and `GET /api/metrics`
   counts every run.
 - **Abandoned:** nothing.
+
+Status of batch F8 (C164-C165, the round 6 fixes; no round 7, the builder's tests are the proof):
+
+- C165, the summary routes do not hand out the id of a run the caller is told does not exist: closed. `summaryOf` serves `run` (id,
+  provider, times) to the owner always and to any other caller only when `hiddenRun(run.id)` does not judge the run hidden
+  from it; the contract's `run` is optional and the view reads `d.run &&`. For a device whose summary read a file hidden
+  from devices the answer has no `run` and no id of it, and the run route answers it `404`; `mcp`, which reads the file, is
+  given it, and a run's `rc_` is `403`; with every file readable the device is given it and reads the run. A summary that read
+  a file hidden from agents is refused for everyone (its check reads as agents), so there is no current summary to name a run in
+  (a case says so). The MCP tool carries no run id. With the omission removed (scratch worktree) both route cases and the
+  canary case fail; `retry` and `cancel` are not touched. Proofs: `resumos.routes` (C165 3), `entidades.canary` (C165 1)
+- C164, the redaction of the batch's `known` has a proof that reaches it: closed. No code changed. `sugestoes.routes` builds a first
+  batch that reads a profile in a folder hidden from devices and a second over a readable note only: the second's `files` are
+  all a device may read and its `known` holds the profile's name, and the device's `GET /api/runs/:id` is `200` with `known`
+  empty, `files` as they are and the name in no field, the owner reads the real `known`, the run's `rc_` and `mcp` are `403`.
+  The canary plants the same second batch (cell `runs:batch2`, owner control finds the rejected norm and the profile in its
+  `known`), a `notifications` cell with one notification of the summary run a device is told does not exist and one of the
+  readable batch (the device is told of the second only). With `withoutKnownNames` removed (scratch worktree) the C164 route
+  case, the C164 canary case and the canary cell fail; before this batch all 205 canary cells passed without it. The batch
+  the canary lists as pending for the owner is now the newest, the second (one suggestion); the first batch's
+  `entities.json`, with the suggestion read in the folder hidden from devices, is still a cell. Proofs: `sugestoes.routes`
+  (C164 2), `entidades.canary` (C164 2)

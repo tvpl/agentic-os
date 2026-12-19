@@ -93,6 +93,7 @@ let w: SugestoesWorld;
 let headersOf: Record<Who | "owner", Record<string, string>>;
 let tools: (name: string, args?: Json) => Promise<{ text: string; isError: boolean }>;
 let batchRun = "";
+let batchRun2 = "";
 let summaryRun = "";
 let failedRun = "";
 let hiddenFileId = 0;
@@ -285,7 +286,20 @@ beforeAll(async () => {
       suggestion("perfil", "Beto Sigiloso", [[path.join(dev, "d1.md"), 9]], { aliases: [TERM[16]] }),
     ],
   });
+  // a second batch, after a readable note changed: its files are all readable by a device, and its known input carries the names
+  // the agents' entities have, among them the one only the folder hidden from devices holds
+  w.note(path.join(proj, "novo.md"), "# Novo\n\n## Fato\n\nTexto novo e aberto.\n", Date.now() + 240_000);
+  await w.index();
+  batchRun2 = await w.batch({
+    v: 1,
+    suggestions: [
+      suggestion("perfil", "Carla Dias", [[path.join(proj, "vis.md"), 5]], { aliases: ["Carlinha"] }),
+    ],
+  });
   w.entities(null);
+  // a notification of the summary run a device is told does not exist, and one of the readable batch
+  w.ctx.notifications.add({ kind: "run", title: `Resumo ${TERM[16]} pronto`, runId: summaryRun });
+  w.ctx.notifications.add({ kind: "run", title: "Lote concluído", runId: batchRun2 });
   hiddenFileId = (
     w.ctx.db.prepare("SELECT id FROM files WHERE path = ?").get(path.join(hidden, "n1.md")) as { id: number }
   ).id;
@@ -431,7 +445,7 @@ const ROUTES: Cell[] = [
     title: "GET /api/memory/entities/suggestions",
     call: (who) => http(who, "GET", "/api/memory/entities/suggestions"),
     status: { device: 403, run: 403, mcp: 403 },
-    owner: [16],
+    owner: "any",
   },
   {
     id: "suggestions:start",
@@ -564,6 +578,14 @@ const ROUTES: Cell[] = [
     owner: [14, 16],
   },
   {
+    id: "runs:batch2",
+    title: "GET /api/runs/:id (the second batch: files a device reads, its `known` redacted)",
+    call: (who) => http(who, "GET", `/api/runs/${batchRun2}`),
+    own: () => [batchRun2],
+    status: { run: 403, mcp: 403 },
+    owner: [14, 16],
+  },
+  {
     id: "runs:summary",
     title: "GET /api/runs/:id (the accepted summary: its `sources`)",
     call: (who) => http(who, "GET", `/api/runs/${summaryRun}`),
@@ -638,7 +660,7 @@ const ROUTES: Cell[] = [
     title: "GET /api/notifications",
     call: (who) => http(who, "GET", "/api/notifications"),
     status: { run: 403 },
-    owner: "any",
+    owner: [16],
   },
   {
     id: "settings",
@@ -917,7 +939,7 @@ const FIELDS: Array<[string, string[]]> = [
   ["summaries: paragraphs[] text and citations", ["summary:area", "tool:summary:area"]],
   ["summaries: sources[]", ["summary:area"]],
   ["summaries: run.id, provider, startedAt, finishedAt", ["summary:area"]],
-  ["run record: request.inputs.known", ["runs:batch"]],
+  ["run record: request.inputs.known", ["runs:batch", "runs:batch2"]],
   [
     "run record: request.inputs.sources, files, artifacts, cwd, promptSummary",
     ["runs", "runs:batch", "runs:summary", "runs:failed"],
@@ -1149,9 +1171,11 @@ describe("C162 the summary and the suggestion cells are not empty", () => {
     expect(device.body.state).toBe("stale");
     expect(device.body.paragraphs.map((p: Json) => p.text)).toEqual(["Carla Dias apareceu no plano."]);
     expect(device.body.sources.map((s: Json) => path.basename(s.path)).sort()).toEqual(["f1.md", "vis.md"]);
-    expect(device.body.changes).toEqual({ changed: 1, removed: 0, added: 0 });
-    expect(device.body.run.id).toBe(summaryRun);
+    expect(device.body.changes).toEqual({ changed: 1, removed: 0, added: 1 });
+    // the run read a file hidden from devices: the device is told of no run of it (C165)
+    expect("run" in device.body).toBe(false);
     const mcp = await http("mcp", "GET", "/api/memory/summaries/area/Projetos");
+    expect(mcp.body.run.id).toBe(summaryRun);
     expect(mcp.body.paragraphs).toHaveLength(2);
     expect(mcp.body.sources.map((s: Json) => path.basename(s.path)).sort()).toEqual([
       "d1.md",
@@ -1171,7 +1195,11 @@ describe("C162 the summary and the suggestion cells are not empty", () => {
 
   it("C162 the batch lists a pending suggestion for the owner, and the files and known of its run are the owner's and the provider's, not a device's", async () => {
     const owner = await http("owner", "GET", "/api/memory/entities/suggestions");
-    expect(owner.body.items.map((s: Json) => s.name).sort()).toEqual(["Beto Sigiloso", "Carla Dias"]);
+    expect(owner.body.items.map((s: Json) => s.name)).toEqual(["Carla Dias"]);
+    const first = JSON.parse(
+      fs.readFileSync(path.join(w.ctx.paths.artifacts, batchRun, "entities.json"), "utf8"),
+    );
+    expect(first.suggestions.map((s: Json) => s.name).sort()).toEqual(["Beto Sigiloso", "Carla Dias"]);
     const record = w.ctx.runs.get(batchRun)!.request as { inputs: { files: string; known: string } };
     expect(record.inputs.files.split("\n")[0]).toBe(path.join(dirs.proj, "vis.md"));
     expect(record.inputs.files.split("\n")).toContain(path.join(dirs.dev, "d1.md"));
@@ -1201,5 +1229,57 @@ describe("C162 the fields of every answer are mapped to the cells that cover the
     expect([...ids].filter((id) => !covered.has(id))).toEqual([]);
     // 3 audiences x the route cells, plus the tools: well over the 3 x 12 the check asks
     expect(ROUTES.length * AUDIENCES.length + TOOLS.length).toBeGreaterThanOrEqual(36);
+  });
+});
+
+describe("C164 the batch's known input reaches a device redacted", () => {
+  it("C164 the second batch's files are all readable by a device, so the device reads the run: known is empty and no name of it, the rejected norm or the name only the folder hidden from devices holds is in any field; the owner reads the real known", async () => {
+    const owner = await http("owner", "GET", `/api/runs/${batchRun2}`);
+    const known = owner.body.run.request.inputs.known as string;
+    // the known input holds the names a device must not read: the profile of the folder it cannot read and the rejected norm
+    expect(known.split("\n")).toEqual(expect.arrayContaining([TERM[16], fold(word(14)).trim()]));
+    const device = await http("device", "GET", `/api/runs/${batchRun2}`);
+    expect(device.status).toBe(200);
+    expect(device.body.run.request.inputs.known).toBe("");
+    // the run is really read: its files are there and are readable
+    const files = (device.body.run.request.inputs.files as string).split("\n");
+    expect(files).toContain(path.join(dirs.proj, "novo.md"));
+    expect(files.every((f) => !f.startsWith(dirs.dev) && !f.startsWith(dirs.hidden))).toBe(true);
+    for (const line of known.split("\n").filter(Boolean)) expect(device.text, line).not.toContain(line);
+    expect(found(device.text, [batchRun2], "device")).toEqual([]);
+    for (const who of ["run", "mcp"] as const)
+      expect((await http(who, "GET", `/api/runs/${batchRun2}`)).status, who).toBe(403);
+  });
+
+  it("C164 the notifications a device is told of: the readable batch's, not the summary run's it is told does not exist; mcp, which reads the folder, is told of both", async () => {
+    const titles = async (who: Who | "owner") =>
+      ((await http(who, "GET", "/api/notifications")).body.items as Json[]).map((n) => n.title as string);
+    expect(await titles("owner")).toEqual(
+      expect.arrayContaining(["Lote concluído", `Resumo ${TERM[16]} pronto`]),
+    );
+    const device = await titles("device");
+    expect(device).toContain("Lote concluído");
+    expect(device).not.toContain(`Resumo ${TERM[16]} pronto`);
+    expect(await titles("mcp")).toEqual(
+      expect.arrayContaining(["Lote concluído", `Resumo ${TERM[16]} pronto`]),
+    );
+  });
+});
+
+describe("C165 the summary's run id is not handed to a caller told the run does not exist", () => {
+  it("C165 the area's summary read a file hidden from devices: a device is given no run and no id of it anywhere; mcp and the owner are given it", async () => {
+    const device = await http("device", "GET", "/api/memory/summaries/area/Projetos");
+    expect(device.status).toBe(200);
+    expect("run" in device.body).toBe(false);
+    expect(device.text).not.toContain(summaryRun);
+    expect(device.body.paragraphs.length).toBeGreaterThan(0);
+    for (const who of ["mcp", "owner"] as const) {
+      const got = await http(who, "GET", "/api/memory/summaries/area/Projetos");
+      expect(got.body.run.id, who).toBe(summaryRun);
+    }
+    expect((await http("device", "GET", `/api/runs/${summaryRun}`)).status).toBe(404);
+    expect((await http("run", "GET", "/api/memory/summaries/area/Projetos")).status).toBe(403);
+    // the tool carries no run id either way
+    expect((await tools("summary", { area: "Projetos" })).text).not.toContain(summaryRun);
   });
 });

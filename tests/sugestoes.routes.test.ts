@@ -1170,3 +1170,64 @@ describe("C161 a batch that read a file hidden from devices only is not served t
     });
   });
 });
+
+describe("C164 the batch's known input is redacted for a device that may read the run", () => {
+  const NAME = "Beto Sigiloso";
+
+  it("C164 a batch whose files a device reads, with a known name only a file hidden from devices holds: the device's run record has known empty and the name in no field; the owner reads the real known; the run's rc_ and mcp are 403", async () => {
+    await fresh(async (w) => {
+      const closed = path.join(w.notas, "fechado");
+      w.update((s) => {
+        s.folderAccess = [{ path: closed, agents: "read", devices: "hide" }];
+      });
+      const t = Date.now() - HOUR;
+      // the hidden profile is read by a first batch, which ends before the readable note changes
+      w.note(path.join(closed, "beto.md"), `---\ntype: profile\ntitle: ${NAME}\n---\nFicha do ${NAME}.\n`, t);
+      await w.index();
+      await w.batch({ v: 1, suggestions: [] });
+      const aberta = w.note(
+        path.join(w.notas, "aberta.md"),
+        "# Aberta\n\nTexto aberto.\n",
+        Date.now() + MINUTE,
+      );
+      await w.index();
+      const run = await w.batch({ v: 1, suggestions: [] });
+      const inputs = (w.ctx.runs.get(run)!.request as { inputs: { files: string; known: string } }).inputs;
+      // the files are all readable by the device, and the known input holds the name only the hidden file has
+      expect(inputs.files.split("\n")).toContain(aberta);
+      expect(inputs.files).not.toContain("beto.md");
+      expect(inputs.known.split("\n")).toContain(NAME);
+
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      const got = await w.call("GET", `/api/runs/${run}`, undefined, device);
+      expect(got.status, JSON.stringify(got.body)).toBe(200);
+      expect(got.body.run.request.inputs.known).toBe("");
+      expect(got.body.run.request.inputs.files).toBe(inputs.files);
+      expect(JSON.stringify(got.body)).not.toContain(NAME);
+      // the list route carries no request at all
+      expect(
+        JSON.stringify((await w.call("GET", "/api/runs?limit=50", undefined, device)).body),
+      ).not.toContain(NAME);
+
+      const owner = await w.call("GET", `/api/runs/${run}`);
+      expect(owner.body.run.request.inputs.known).toBe(inputs.known);
+      for (const headers of [w.run("read_only").headers, mcpOf(w)]) {
+        const res = await w.call("GET", `/api/runs/${run}`, undefined, headers);
+        expect(res.status).toBe(403);
+        expect(JSON.stringify(res.body)).not.toContain(NAME);
+      }
+    });
+  });
+
+  it("C164 a run of another skill is read by a device as it is: no input of it is blanked", async () => {
+    await fresh(async (w) => {
+      changedNotes(w);
+      await w.index();
+      const open = w.run("read_only");
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      const got = await w.call("GET", `/api/runs/${open.runId}`, undefined, device);
+      expect(got.status).toBe(200);
+      expect(got.body.run.skillSlug).toBe("organize-brain");
+    });
+  });
+});
