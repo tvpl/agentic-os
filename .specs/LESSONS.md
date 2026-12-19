@@ -2,7 +2,7 @@
 
 > Machine-owned. Do NOT hand-edit. Changes are overwritten on the next `lessons.py` write.
 > Canonical state lives in `.specs/lessons.json`. Edit lessons only via the script.
-> promote_threshold=2 distinct features · window_days=45 · quarantine_threshold=2
+> promote_threshold=2 distinct features · window_days=120 · quarantine_threshold=2
 
 ## Confirmed (load these at Plan/Checks)
 
@@ -340,6 +340,41 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - features: cerebro-perguntar
 - evidence: verification.md round 2 gap 2 (ask.css .ask-fields vs Console.tsx) (ui/css)
 - last seen: 2026-11-23T18:36:17Z
+
+### L-077 - When one class of leak keeps turning up across verification rounds, write a sweep test that plants a unique sentinel in every hidden source and fails if it shows in any non-owner response, before fixing the next case.
+
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `validation/access` · harmful: 0
+- features: cerebro-entidades-resumos
+- evidence: verification.md rounds 1-6 (seven leaks of one class) (validation/access)
+- last seen: 2026-12-19T19:27:32Z
+
+### L-078 - A sweep that only reads text cannot see a filter on the wrong set; assert presence of a visible item as well as absence of the hidden one, and give every cell an owner control.
+
+- signal: `surviving_mutant` · recurrence: 1 feature(s) · scope: `validation/access` · harmful: 0
+- features: cerebro-entidades-resumos
+- evidence: verification.md round 5 (q over e.norms survived 88 canary cells) (validation/access)
+- last seen: 2026-12-19T19:27:32Z
+
+### L-079 - Judge a newline-joined input line by line: a guard that reads only its first path hides nothing for the rest.
+
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `validation/access` · harmful: 0
+- features: cerebro-entidades-resumos
+- evidence: verification.md round 5 P1 (hiddenRun first line only) (validation/access)
+- last seen: 2026-12-19T19:27:32Z
+
+### L-080 - Build a non-owner's view of an owner-written correction only from names the audience's own rows carry; a stored norm, alias or rename text of a hidden name never goes into a name, key or message.
+
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `validation/access` · harmful: 0
+- features: cerebro-entidades-resumos
+- evidence: verification.md rounds 2-4 (add, rename, merge norms) (validation/access)
+- last seen: 2026-12-19T19:27:32Z
+
+### L-081 - After widening a fixture, remove each redaction in a scratch tree and confirm a proof still fails: a fixture change can make the caller get 404 earlier and leave the redaction unreached.
+
+- signal: `surviving_mutant` · recurrence: 1 feature(s) · scope: `checks` · harmful: 0
+- features: cerebro-entidades-resumos
+- evidence: verification.md round 6 F6 (known redaction) (checks)
+- last seen: 2026-12-19T19:27:32Z
 
 ## Quarantined (failed when applied - ignore)
 

@@ -1,5 +1,12 @@
 # Roteiro do segundo cérebro: estado, o que falta, gaps e o que revisar
 
+> **Atualização de 19/12/2026:** a **C11 `cerebro-entidades-resumos`** está construída e fechada por escalonamento ao dono depois de seis
+> verificações em FAIL (165 checks, AD-054 e AD-055): entidades derivadas das notas com deduplicação em estágios e correções do dono,
+> sugestões por IA que só valem quando o dono aceita, PageRank personalizado no recall (desligado por padrão), resumos por área e por
+> contexto com marca de velho, duas vistas e o **teste canário** que planta texto em cada fonte escondida. **O roteiro C1 a C11 está
+> completo.** Falta o que depende do dono: a sessão de telas da C8 à C11, as perguntas abertas, a revisão jurídica, os quatro pontos de
+> acesso a execuções escondidas fora da C11 (STATE.md, Perguntas ao dono 8), o PR #11 e os segredos de assinatura.
+>
 > **Atualização de 23/11/2026:** a **C10 `cerebro-perguntar`** está construída e fechada com PASS na rodada 3 (117 checks,
 > AD-052 e AD-053): "Perguntar ao cérebro" com citações, "raciocine primeiro" e provocação ancorada; o MCP lê como agente
 > (fecha o limite do item 4.2.2 "`mordomo mcp` lê com o token do dono" para as ferramentas, sem ser contenção) e ganha busca,
@@ -45,7 +52,7 @@ empurrada. A **parte B foi interrompida** pelo dono no meio da construção:
 | C8  | `cerebro-rituais`           | construída e fechada (111 checks)                                        | 111    | rodada 3 PASS (AD-049)                                               |
 | C9  | `cerebro-busca-significado` | construída e fechada (144 checks)                                        | 144    | rodadas 1-3 FAIL, escalonamento (AD-051)                             |
 | C10 | `cerebro-perguntar`         | construída e fechada (117 checks)                                        | 117    | rodada 3 PASS (AD-053)                                               |
-| C11 | `cerebro-entidades-resumos` | **só linha no roteiro**                                                  | -      | sem plano, sem checks                                                |
+| C11 | `cerebro-entidades-resumos` | construída e fechada (165 checks)                                        | 165    | 6 rodadas FAIL, escalonamento (AD-055)                               |
 
 ## 3. O que falta, em ordem
 
