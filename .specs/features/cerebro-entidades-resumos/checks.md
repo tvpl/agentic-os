@@ -1926,3 +1926,20 @@ Status of batch F7 (C161-C163, the round 5 fixes):
   name in the body; `GET /api/memory/entities?file=<id of a note hidden from the audience>` is `200` with no item and `total
 0` for a device, a run's `rc_` and `mcp`, the body of a note with no entities, and the owner lists that note's entity.
   Proofs: `entidades.access` (C163 2), `resumos.routes` (C163 1)
+- C162, the canary does what C160 says: closed. `tests/entidades.canary.test.ts` now plants 17 sentinels, each with the audiences that
+  must never see it (S16 in a folder `{agents: read, devices: hide}` and S17 in one `{agents: hide, devices: read}`, which only
+  a device and only `mcp` / `rc_` may read, with a presence control each way), writes a real accepted summary of the area
+  (stale: one change, a source hidden from devices whose paragraph a device does not get), a summary of a context whose
+  newest run cites a file hidden from everyone (`lastError`) and a real suggestion batch over a readable note first and the
+  folder hidden from devices second, and reads the C161 surfaces as cells (the run, its stream and the artifact files of
+  each of the three runs, `artifacts/recent` and `list`, `runs`, `notifications`, `settings`, `openapi`, `mcp` usage, a
+  logs route that is none, the three owner-only writes). 40 route cells x 3 audiences and 18 tool cells; a cell that is
+  `403` or `404` by route says so in its title and its status is asserted, not assumed; each route cell and each tool cell has
+  an owner control that finds its own sentinels, each tool cell a `reads` pattern for what `mcp` must still be told (an
+  empty answer fails it), and a presence-and-absence group lists what each audience may and may not see (a search for a
+  hidden-only name lists nothing for the three and something for the owner; the profile of the folder an audience reads is
+  listed to it and the other is not). `FIELDS` is the literal table of the 47 fields of round 5's sibling hunt, each with the
+  cells that cover it; a field with no cell, a cell that does not exist and a cell that covers no field each fail the test.
+  The `settings` cell allows S13 for everyone (the owner's decision, Perguntas ao dono 7). In scratch worktrees the old
+  `access.ts` fails 7 cells and the `q`-over-`norms` mutant of `listEntities` fails 3 of the new cases (the older canary
+  failed neither of them alone). Proof: `entidades.canary` (C162 52, C160 153)
