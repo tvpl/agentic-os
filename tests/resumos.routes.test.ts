@@ -885,3 +885,73 @@ describe("C163 a run's credential is refused the summaries with the exact code",
     });
   });
 });
+
+describe("C165 the summary routes do not hand out the id of a run the caller is told does not exist", () => {
+  async function area(w: ResumosWorld, hide: { devices: "hide" | "read"; agents: "hide" | "read" }) {
+    const closed = path.join(w.projetos, "fechado");
+    const aberta = w.note(
+      path.join(w.projetos, "aberta.md"),
+      "# Aberta\n\n## Fato\n\nTexto aberto.\n",
+      PAST + 2000,
+    );
+    const segredo = w.note(
+      path.join(closed, "segredo.md"),
+      "# Segredo\n\n## Parte\n\nTexto do segredo.\n",
+      PAST + 1000,
+    );
+    await w.index();
+    const run = await w.summarize(AREA, {
+      v: 1,
+      paragraphs: [
+        paragraph(aberta, "Fato", "texto aberto"),
+        paragraph(segredo, "Parte", "texto do segredo"),
+      ],
+    });
+    w.update((s) => {
+      s.folderAccess = [{ path: closed, ...hide }];
+    });
+    await w.index();
+    return run;
+  }
+
+  it("C165 a file the run read is hidden from devices only: the device's summary has no run, its run route says 404, the owner's has the id, and so has mcp, which may read the run", async () => {
+    await fresh(async (w) => {
+      const run = await area(w, { devices: "hide", agents: "read" });
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      const got = await w.read("area", "Projetos", device);
+      expect(got.status).toBe(200);
+      expect("run" in got.body, JSON.stringify(got.body.run)).toBe(false);
+      expect(JSON.stringify(got.body)).not.toContain(run);
+      expect(got.body.paragraphs.map((p: Json) => p.text)).toEqual(["texto aberto"]);
+      expect((await w.call("GET", `/api/runs/${run}`, undefined, device)).status).toBe(404);
+      const owner = await w.read("area", "Projetos");
+      expect(owner.body.run.id).toBe(run);
+      const mcp = await w.read("area", "Projetos", mcpOf(w));
+      expect(mcp.body.run.id).toBe(run);
+      // a run's rc_ is served no summary at all
+      expect((await w.read("area", "Projetos", w.run("read_only").headers)).status).toBe(403);
+    });
+  });
+
+  it("C165 a file the run read is hidden from agents: the summary is refused for everyone (its check reads as agents), so mcp's and the device's answers have no run to name", async () => {
+    await fresh(async (w) => {
+      const run = await area(w, { devices: "read", agents: "hide" });
+      for (const headers of [mcpOf(w), w.device(["content"])]) {
+        const got = await w.read("area", "Projetos", headers);
+        expect(got.status).toBe(200);
+        expect([got.body.state, "run" in got.body]).toEqual(["missing", false]);
+        expect(JSON.stringify(got.body)).not.toContain(run);
+      }
+    });
+  });
+
+  it("C165 every file the run read is readable: the device and mcp are given the id and the run route serves it to the device", async () => {
+    await fresh(async (w) => {
+      const run = await area(w, { devices: "read", agents: "read" });
+      const device = w.device(["content", "monitor", "run", "approve"]);
+      expect((await w.read("area", "Projetos", device)).body.run.id).toBe(run);
+      expect((await w.read("area", "Projetos", mcpOf(w))).body.run.id).toBe(run);
+      expect((await w.call("GET", `/api/runs/${run}`, undefined, device)).status).toBe(200);
+    });
+  });
+});

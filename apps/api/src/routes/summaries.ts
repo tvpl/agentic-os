@@ -9,7 +9,7 @@ import {
   summaryState,
   type SummarySource,
 } from "@mordomo/core/internal";
-import { accessView, audienceView, type AccessView } from "../access.js";
+import { accessView, audienceView, deviceRedactor, type AccessView } from "../access.js";
 import type { AppContext } from "../context.js";
 import { bind } from "../contract.js";
 import { httpError } from "./common.js";
@@ -149,12 +149,18 @@ function summaryOf(
         state: s.state,
       };
     }),
-    run: {
-      id: run.id,
-      provider: run.provider,
-      startedAt: run.startedAt ?? run.createdAt,
-      ...(run.finishedAt !== null ? { finishedAt: run.finishedAt } : {}),
-    },
+    // The run is the owner's, and a caller's when it is told the run exists: its id is no id of a run it may be told of
+    // when a file the run read is hidden from it (the run routes answer such a run `404`).
+    ...(owner || !deviceRedactor(ctx, view).hiddenRun(run.id)
+      ? {
+          run: {
+            id: run.id,
+            provider: run.provider,
+            startedAt: run.startedAt ?? run.createdAt,
+            ...(run.finishedAt !== null ? { finishedAt: run.finishedAt } : {}),
+          },
+        }
+      : {}),
   };
 }
 
