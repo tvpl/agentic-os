@@ -1933,7 +1933,7 @@ Status of batch F7 (C161-C163, the round 5 fixes):
   newest run cites a file hidden from everyone (`lastError`) and a real suggestion batch over a readable note first and the
   folder hidden from devices second, and reads the C161 surfaces as cells (the run, its stream and the artifact files of
   each of the three runs, `artifacts/recent` and `list`, `runs`, `notifications`, `settings`, `openapi`, `mcp` usage, a
-  logs route that is none, the three owner-only writes). 40 route cells x 3 audiences and 18 tool cells; a cell that is
+  logs route that is none, the three owner-only writes). 41 route cells x 3 audiences and 19 tool cells; a cell that is
   `403` or `404` by route says so in its title and its status is asserted, not assumed; each route cell and each tool cell has
   an owner control that finds its own sentinels, each tool cell a `reads` pattern for what `mcp` must still be told (an
   empty answer fails it), and a presence-and-absence group lists what each audience may and may not see (a search for a
@@ -1942,4 +1942,24 @@ Status of batch F7 (C161-C163, the round 5 fixes):
   cells that cover it; a field with no cell, a cell that does not exist and a cell that covers no field each fail the test.
   The `settings` cell allows S13 for everyone (the owner's decision, Perguntas ao dono 7). In scratch worktrees the old
   `access.ts` fails 7 cells and the `q`-over-`norms` mutant of `listEntities` fails 3 of the new cases (the older canary
-  failed neither of them alone). Proof: `entidades.canary` (C162 52, C160 153)
+  failed neither of them alone). Proof: `entidades.canary` (C162 58, C160 147)
+
+- **Boundary (batch F7):** C161-C163 closed at `ab7025b` (C161 at `83f586d`, C163 at `476484d`, C162 at `ab7025b`). On that tree `npm run build`,
+  `npm run typecheck`, `npm run lint`, `npm run bundle:check` and `npx tsc -p typetests/tsconfig.json` exit 0; every `Proof:` line of
+  C161-C163 passes run alone and runs only its check's cases (C161 1 + 2 + 1 + 1, C162 58, C163 2 + 1; the C160 cases of the
+  same file are 147); `npx vitest run` at the root has one failure, `tests/paineis.refresh.test.ts` C13 (as on the base: 4078
+  passed, 3 skipped); the command-centre suite passes (2262); no UI file changed, so the bundle (645 106 B of JS gzip, 88 194 B
+  of CSS gzip) is that of batch F3. Routes 185, no event, migration or route added.
+- **Settled mid-build:** nothing by the owner. Builder decisions inside the approved shape: (a) C161 reads the check's `403` as the
+  mechanism's own `404` (`Artifact not found`, `Run not found`: what a device is told is not there), the run's `rc_` and `mcp`
+  being `403` on every run and artifact route; (b) the canary's two folders hidden from one audience carry S16 and S17 with their
+  own audience lists, and their entity names are spelled out (the dedup joins `ZZ-CANARY-1` to `ZZ-CANARY-16`); (c) the
+  `settings` cell allows S13 for everyone (Perguntas ao dono 7); (d) the 47 fields of round 5's table are the `FIELDS` array
+  (the round 4 table of 40 rows is no longer in `verification.md`); (e) a cell's `own` words (what the request itself says) are
+  taken out of what a non-owner is answered, and out of an owner control only when they are a path or a run id.
+  Read, not built, from the sweep of every route that serves a run, an artifact, a log or an event (see the report): the
+  principal `mcp` reads the owner's `GET /api/notifications` through the tool `inbox_unread` with no filter by hidden run or
+  path (the device's is filtered); `GET /api/sessions` (the list) has no device filter (`sessions.get` has); a device with the
+  `run` scope can `POST /api/runs/:id/cancel` a run it is told does not exist (`{ cancelled: true }`), and `GET /api/metrics`
+  counts every run.
+- **Abandoned:** nothing.
