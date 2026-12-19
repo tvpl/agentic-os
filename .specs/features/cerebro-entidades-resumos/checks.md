@@ -2019,3 +2019,21 @@ Status of batch F8 (C164-C165, the round 6 fixes; no round 7, the builder's test
   the canary lists as pending for the owner is now the newest, the second (one suggestion); the first batch's
   `entities.json`, with the suggestion read in the folder hidden from devices, is still a cell. Proofs: `sugestoes.routes`
   (C164 2), `entidades.canary` (C164 2)
+
+- **Boundary (batch F8):** C164-C165 closed at `7f0f724` (C165 at `833b800`, C164 at `7f0f724`). Run once more at that tree, as the last proof of the feature, one
+  invocation per runner: the 170 root `Proof:` lines of C1-C165 (27 files, 757 tests passed, none failed, each line matched a
+  passing test of its file), the 37 UI lines (6 files, 152 passed), `npx playwright test entidades.spec.ts` after `npm run build`
+  (19 passed, the five browser proofs among them) and `npx tsc -p typetests/tsconfig.json` (exit 0). The gates: `npm run build`,
+  `npm run typecheck`, `npm run lint` and `npm run bundle:check` exit 0; `npx vitest run` at the root 4089 passed, 3 skipped and
+  2 failed, `tests/paineis.refresh.test.ts` C13 (the known base failure) and `tests/contexts.layer.test.ts` C21 (a flake of
+  another feature: it asserts that the run's block does not contain `Zb`, and the random temp folder of that run was named
+  `…jLSZbC`; it passes alone and in the run before and after); the command-centre suite 2262 passed. Canary: 212 cases.
+  Routes 185, no event, migration or route added; the bundle is 645 106 B of JS gzip and 88 194 B of CSS gzip.
+- **Settled mid-build:** nothing by the owner. Builder decisions inside the approved shape: (a) C164's second batch in the canary is the
+  newest, so the owner's pending list there is its one suggestion, and the first batch's `entities.json` (with the suggestion read
+  in the folder hidden from devices) stays a cell; (b) C165 serves `run` to a caller unless `deviceRedactor(...).hiddenRun`
+  judges it hidden from that caller (also for `mcp`'s agents view); a summary that read a file hidden from agents has no
+  current summary at all, so the omission cannot be seen for `mcp` and a case says so; (c) the canary's device summary now has
+  no `run` (its earlier assertion that it had one is the leak C165 closes), and `mcp` is the audience that proves the field
+  is non-empty.
+- **Abandoned:** nothing.
