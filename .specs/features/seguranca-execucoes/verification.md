@@ -1,101 +1,129 @@
 # Segurança das execuções e avisos verification
 
 **Verdict**: FAIL
-**Profile**: standard
-**Diff range**: 748c802..540a2b8
-**Round**: 1 - full
+**Profile**: ui
+**Diff range**: 748c802..9e245cc7
+**Round**: 2 - scoped
 **Verifier**: independent sub-agent (author != verifier)
 
-All 18 checks prove what they claim. The verdict is FAIL because hidden text still reaches a paired device and
-`mordomo mcp` through rows the checks never cover, one acceptance criterion is unmet for the agents' audience, another
-fails open on replay, and one mutant survived. Verified at `540a2b8`.
+All 25 checks pass and prove their claims. The verdict is FAIL because hidden prompt text still reaches a paired device
+and `mordomo mcp` through stored rows that no check covers (AC 20), and two mutants survived. Everything below was
+verified at `9e245cc7`; the fix round is `2b582a70..9e245cc7`.
+
+## Binding sources
+
+The plan marks no source binding and draws no screen, so there is nothing to compare and no arrangement to enumerate.
+The one screen change is the notice's copy (AC 11), covered by C11.
+
+## Round 1 gaps
+
+| Gap                                                     | State at 9e245cc7                                                                             |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| L1 repeated-failure row quotes a hidden prompt          | closed for rows written now (C19); open for rows already stored (G1) and for triage rows (G2) |
+| L2 did-it-twice row                                     | closed for rows written now (C20); open for rows already stored (G1)                          |
+| L3 reminder of a hidden note                            | closed, stored rows included: judged by `href` at read time (C21)                             |
+| L4 routine alert names a hidden routine                 | closed for rows written now (C22); stored rows carry no `routineId` (G1)                      |
+| L5 `mcp` reads index counts                             | closed (C23)                                                                                  |
+| L6 replay after delete says the title                   | closed (C24)                                                                                  |
+| L7 `lastRunId` of a hidden run                          | closed (C24)                                                                                  |
+| Surviving mutant: `children` refuses every device       | closed: killed by C14                                                                         |
+| `session.updated` rename has no assertion               | still none (G5); the behaviour holds in a scratch probe                                       |
+| `checks.md` cited ACs the plan lacked, numbers repeated | closed: plan has AC 1 to 21                                                                   |
+| Profile `standard` against `AGENTS.md`                  | closed: `ui`                                                                                  |
 
 ## Checks
 
-Proofs: `npx vitest run tests/seguranca.execucoes.test.ts tests/memoria.access-round2.test.ts -t "C([1-9]|1[0-7]) |C176 "`
-(17 tests, each listed as passed) and `npm run test -w apps/command-centre -- src/hooks/notificationHidden.test.ts -t "C11 "`
+Proofs: `npx vitest run tests/seguranca.execucoes.test.ts tests/memoria.access-round2.test.ts -t "C([1-9]|1[02-79]|2[0-5]) |C176 "`
+(24 tests, each listed as passed) and `npm run test -w apps/command-centre -- src/hooks/notificationHidden.test.ts -t "C11 "`
 (1 passed). `T` = `tests/seguranca.execucoes.test.ts`.
 
-| Check | Claim                                                 | Proof run   | Evidence                                                                                                                              | Result |
-| ----- | ----------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| C1    | device push of a hidden failure has no content        | C1 passed   | T:77 `toEqual([objectContaining({title: HIDDEN, body: BODY, href: "/"})])`, T:81-82 `not.toContain("ZZSEGREDO" / runId)`              | PASS   |
-| C2    | cited hidden path written over in push                | C2 passed   | T:90 `expect(said!.body).toBe("see (pasta oculta) now")`                                                                              | PASS   |
-| C3    | owner push is the whole row                           | C3 passed   | T:95 `objectContaining({title: "Run failed", body: SECRET, href: /runs/<id>})`                                                        | PASS   |
-| C4    | no judge or a throwing one: only the owner is sent to | C4 passed   | T:114 `toEqual(["https://push.example/owner"])`                                                                                       | PASS   |
-| C5    | revoked device is sent nothing                        | C5 passed   | T:122-123 `toEqual([])`, owner `toHaveLength(1)`                                                                                      | PASS   |
-| C6    | device list carries the notice and counts it          | C6 passed   | T:148 `toEqual({ items: [notice(whole)], unread: 1 })`                                                                                | PASS   |
-| C7    | mcp gets the notice, no prompt text                   | C7 passed   | T:155-156 titles `[HIDDEN]`, `not.toContain("ZZSEGREDO")`                                                                             | PASS   |
-| C8    | mcp reads the path written over                       | C8 passed   | T:162 `toBe("see (pasta oculta) now")`                                                                                                | PASS   |
-| C9    | owner reads the row whole                             | C9 passed   | T:168 `toMatchObject({ runId, body: SECRET, title: "Run failed" })`                                                                   | PASS   |
-| C10   | device stream carries the notice                      | C10 passed  | T:184-186 `toMatchObject({title, body, runId: null, href: null})`, no prompt, no run id on the line                                   | PASS   |
-| C11   | pt-BR and en text of the notice                       | C11 passed  | `apps/command-centre/src/hooks/notificationHidden.test.ts:11-15` `toEqual({title: "Aviso oculto", ...})`, en `toEqual({title, body})` | PASS   |
-| C12   | cancel is 403 folder_hidden, status unchanged         | C12 passed  | T:246-247 `toEqual([403, "folder_hidden"])`, `toBe(run.status)`                                                                       | PASS   |
-| C13   | retry and children are 403, no run created            | C13 passed  | T:253-255 both `[403, "folder_hidden"]`, `runCount()).toBe(before)`                                                                   | PASS   |
-| C14   | owner acts on hidden, device on visible               | C14 passed  | T:260-269 `.status).toBe(200)` (no `children` success here, see Coverage)                                                             | PASS   |
-| C15   | mcp journal refused, file unchanged                   | C15 passed  | T:286-290 `[403,"folder_hidden"]`, `[403,"folder_read_only"]`, `toBe(before)`                                                         | PASS   |
-| C16   | mcp writes a writable journal                         | C16 passed  | T:295-296 `toBe(200)`, `toContain("linha do mcp")`                                                                                    | PASS   |
-| C17   | session.created title written over                    | C17 passed  | T:202-203 `toBe("(pasta oculta)")`, `not.toContain("ZZSEGREDO")`                                                                      | PASS   |
-| C18   | device reads the index row without body and params    | C176 passed | `tests/memoria.access-round2.test.ts:454-457` `passes.length > 0`, `toMatchObject({ body: null, messageParams: null })`               | PASS   |
-
-Precision: `checks.md` cites "AC 18" (C17) and "AC 19" (C18); `plan.md` has neither. It numbers 12 and 13 twice (S2 and S3).
+| Check | Claim                                                   | Proof run   | Evidence                                                                                                                | Result |
+| ----- | ------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- | ------ |
+| C1    | device push of a hidden failure has no content          | C1 passed   | T:79 `toEqual([...notice])`, T:83-84 `not.toContain("ZZSEGREDO" / runId)`                                               | PASS   |
+| C2    | cited hidden path written over in push                  | C2 passed   | T:92 `toBe("see (pasta oculta) now")`                                                                                   | PASS   |
+| C3    | owner push is the whole row                             | C3 passed   | T:97 `toEqual([...])` on the owner endpoint                                                                             | PASS   |
+| C4    | no judge or a throwing one: only the owner              | C4 passed   | T:116 `toEqual(["https://push.example/owner"])`                                                                         | PASS   |
+| C5    | revoked device is sent nothing                          | C5 passed   | T:124-125 `toEqual([])`, `toHaveLength(1)`                                                                              | PASS   |
+| C6    | device list carries the notice, unread 1                | C6 passed   | T:150 `toEqual({ items: [notice(whole)], unread: 1 })`                                                                  | PASS   |
+| C7    | mcp gets the notice, no prompt                          | C7 passed   | T:157-158 titles `[HIDDEN]`, `not.toContain("ZZSEGREDO")`                                                               | PASS   |
+| C8    | mcp reads the path written over                         | C8 passed   | T:164 `toBe("see (pasta oculta) now")`                                                                                  | PASS   |
+| C9    | owner reads the row whole                               | C9 passed   | T:170 `toMatchObject({ runId, body: SECRET, title: "Run failed" })`                                                     | PASS   |
+| C10   | device stream carries the notice                        | C10 passed  | T:186-188 `toMatchObject({..., runId: null, href: null})`, no text, no run id                                           | PASS   |
+| C11   | pt-BR and en text                                       | C11 passed  | `apps/command-centre/src/hooks/notificationHidden.test.ts:11-15` `toEqual({title: "Aviso oculto", ...})`                | PASS   |
+| C12   | cancel is 403 folder_hidden, status unchanged           | C12 passed  | T:380-381 `toEqual([403, "folder_hidden"])`, `toBe(run.status)`                                                         | PASS   |
+| C13   | retry and children 403, no run created                  | C13 passed  | T:387-389 both `[403, "folder_hidden"]`, `toBe(before)`                                                                 | PASS   |
+| C14   | owner and device-on-visible accepted, children included | C14 passed  | T:394-396, 403 `.toBe(200)`, 405 `toBeLessThan(300)`                                                                    | PASS   |
+| C15   | mcp journal refused, file unchanged                     | C15 passed  | T:422-426 `[403,"folder_hidden"]`, `[403,"folder_read_only"]`, `toBe(before)`                                           | PASS   |
+| C16   | mcp writes a writable journal                           | C16 passed  | T:431-432 `toBe(200)`, `toContain("linha do mcp")`                                                                      | PASS   |
+| C17   | session.created title written over                      | C17 passed  | T:204-205 `toBe("(pasta oculta)")`, `not.toContain("ZZSEGREDO")`                                                        | PASS   |
+| C18   | device reads the index row without body and params      | C176 passed | `tests/memoria.access-round2.test.ts:455-456` `length > 0`, `toMatchObject({ body: null, messageParams: null })` (C176) | PASS   |
+| C19   | repeated failure row carries no prompt                  | C19 passed  | T:222-224 owner `toContain("failed 2 times")`, others `not.toContain("ZZSEGREDO")`                                      | PASS   |
+| C20   | did-it-twice row carries no prompt                      | C20 passed  | T:240-241 `toContain("skill.repeat")`, `not.toContain("ZZSEGREDO")`                                                     | PASS   |
+| C21   | reminder of a hidden note carries no text               | C21 passed  | T:258 `not.toContain("ZZSEGREDO")`                                                                                      | PASS   |
+| C22   | routine alert carries no name, id, summary              | C22 passed  | T:281-283 `not.toContain("ZZSEGREDO")`, `not.toContain("zzrotina")`                                                     | PASS   |
+| C23   | mcp reads the index row without counts                  | C23 passed  | T:319 `toMatchObject({ title: "Index finished", body: null })` (`messageParams` not asserted here)                      | PASS   |
+| C24   | gone conversation says no title, no hidden lastRunId    | C24 passed  | T:335-337 `toContain("session.created")`, `not.toContain("ZZSEGREDO" / runId)`                                          | PASS   |
+| C25   | no triage of a hidden finding, triage of a visible one  | C25 passed  | T:311-313 `toMatchObject({ skipped: "disabled", runId: null })`, `not.toBe("disabled")`                                 | PASS   |
 
 ## Coverage
 
-| Set (size)                                                                                                                     | Recomputed from          | Member -> proof                                     | Unproven                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| channels to a non-owner (4)                                                                                                    | plan Flow, code          | push C1 · device list C6 · mcp list C7 · stream C10 | -                                                                                                                 |
-| inbox row producers (`recorder.ts`, `repeatDetector.ts`, `reminders.ts`, `triage.ts`, `consolidationHook.ts`) under AC 1, 6, 7 | `rg "notifications.add"` | run failure C1, C6, C7 · index C18                  | repeatedFailure sentinel row, repeatDetector row, reminder row, routine alert row without a run (all leak, below) |
-| audiences of the index row, AC 13 of S2 (2)                                                                                    | plan AC "do público"     | devices C18                                         | agents (`mcp`): fails                                                                                             |
-| `session.*` title on the stream, AC 12 of S2                                                                                   | code `events.ts:95`      | created C17                                         | updated (rename) has no assertion; replay after delete fails                                                      |
-| actions of AC 14, success (3)                                                                                                  | plan AC 14               | cancel C14 · retry C14                              | children (mutant F3 survived)                                                                                     |
-| actions of AC 12, 13, refusal (3)                                                                                              | `routes/runs.ts`         | cancel C12 · retry C13 · children C13               | -                                                                                                                 |
-| journal by mcp (3)                                                                                                             | `routes/memory.ts`       | hidden C15 · read-only C15 · writable C16           | -                                                                                                                 |
-| subscriptions (3)                                                                                                              | code                     | owner C3 · device C1 · revoked C5                   | -                                                                                                                 |
+| Set (size)                                       | Recomputed from                                       | Member -> proof                                                                                | Unproven                                                                                                             |
+| ------------------------------------------------ | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| channels to a non-owner (4)                      | plan Flow, code                                       | push C1 · device list C6 · mcp list C7 · stream C10                                            | -                                                                                                                    |
+| subscriptions (3)                                | code                                                  | owner C3 · device C1 · revoked C5                                                              | -                                                                                                                    |
+| audiences of `GET /api/notifications` (3)        | route                                                 | owner C9 · device C6 · mcp C7                                                                  | -                                                                                                                    |
+| rows that quote hidden text, written now (AC 20) | `rg "notifications.add"`, `recorder.ts`               | run failure C1 · repeated failure C19 · repeated prompt C20 · reminder C21 · routine alert C22 | triage row made before the folder was hidden (G2); silent-routine row (code read: `routineId` carried, no assertion) |
+| the same rows already stored before this change  | the inbox table (500 rows kept)                       | reminder by `href`                                                                             | repeated failure, repeated prompt, routine rows (G1)                                                                 |
+| index row audiences (2)                          | AC 19                                                 | devices C18 · agents C23                                                                       | -                                                                                                                    |
+| `session.*` to a device (AC 18)                  | `core/src/runs/sessionStore.ts:90-226`                | created C17 · gone C24 · hidden `lastRunId` C24                                                | rename title (G5) · visible `lastRunId` kept (G4)                                                                    |
+| fail-closed lookups added by the fix (3)         | `apps/api/src/access.ts:250-296`, `events.ts:104-106` | gone conversation C24                                                                          | gone note (G3) · gone routine (no assertion)                                                                         |
+| actions of AC 12, 13 refusal (3)                 | `routes/runs.ts`                                      | cancel C12 · retry C13 · children C13                                                          | -                                                                                                                    |
+| actions of AC 14 success (3)                     | plan AC 14                                            | cancel C14 · retry C14 · children C14                                                          | -                                                                                                                    |
+| journal by mcp (3)                               | `routes/memory.ts`                                    | hidden C15 · read-only C15 · writable C16                                                      | -                                                                                                                    |
 
-Test policy: `checks.md` and the plan carry no `## Test policy` section; nothing to judge.
+Test policy: neither `checks.md` nor the plan carries a `## Test policy` section; nothing to judge.
 
-Swept `existing` (dependency failure): `pushChannel.ts:70-97` counts failures and removes dead subscriptions; holds.
+Swept `existing` (dependency failure): carried from `540a2b8`; the fix did not touch `core/src/channels/pushChannel.ts`.
 
 ## Faults injected
 
 Scratch `git worktree`, removed afterwards; real tree porcelain empty before and after.
 
-| Mutation                                               | Location                              | Killed                      |
-| ------------------------------------------------------ | ------------------------------------- | --------------------------- |
-| device subscription sent the unjudged payload          | `core/src/channels/pushChannel.ts:50` | yes (C1)                    |
-| hidden notice keeps `runId`                            | `apps/api/src/access.ts:402`          | yes (C6, C10)               |
-| `children` refuses every device, visible runs included | `apps/api/src/routes/runs.ts:108`     | no - C12, C13, C14 all pass |
-| session title masking off                              | `apps/api/src/routes/events.ts:98`    | yes (C17)                   |
-| mcp journal check removed                              | `apps/api/src/routes/memory.ts:635`   | yes (C15)                   |
+| Mutation                                               | Location                                | Killed                  |
+| ------------------------------------------------------ | --------------------------------------- | ----------------------- |
+| `children` refuses every device, visible runs included | `apps/api/src/routes/runs.ts:106`       | yes (C14)               |
+| `lastRunId` always sent as null to a device            | `apps/api/src/routes/events.ts:111`     | no - C10, C17, C24 pass |
+| a reminder whose note is gone is judged visible        | `apps/api/src/access.ts:254`            | no - C21 passes         |
+| repeat row written without `runId`                     | `core/src/skills/repeatDetector.ts:181` | yes (C20)               |
+| agents' index row keeps its counts                     | `apps/api/src/access.ts:429`            | yes (C23)               |
 
-## Hunted leaks
+## Ranked gaps
 
-Reproduced with scratch tests at `540a2b8` and at `748c802`.
+| #   | Gap                                                                                                                                                                                                                                                                                                                     | Where                                        | Reachable in real use                                        | Origin                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
+| G1  | Rows stored before this change still give a hidden prompt (repeated failure, did-it-twice) to a device's list and to `mordomo mcp`: they have no `runId`. Reproduced by inserting rows in the old shape. Routine rows without `routineId` likewise (code read). AC 20 unmet for them; the plan says nothing to migrate. | `apps/api/src/access.ts:284-296`, `:337-355` | yes, on any upgraded install with such rows                  | pre-existing, not closed                                 |
+| G2  | A triage row copies the finding's title (the hidden prompt) but carries the triage run's `runId`. Triaged before the folder is hidden, it reaches device and `mcp` whole afterwards. Reproduced with a stubbed triage runner. The triage run's own prompt holds the same title (not probed).                            | `core/src/sentinels/triage.ts:141-157`       | yes: triage is on by default and folders can be hidden later | pre-existing; the fix only skips findings already hidden |
+| G3  | No proof that a reminder of a deleted or moved note stays hidden                                                                                                                                                                                                                                                        | `apps/api/src/access.ts:254`                 | only if the code regresses                                   | introduced (untested line)                               |
+| G4  | No proof a device still receives a visible `lastRunId`                                                                                                                                                                                                                                                                  | `apps/api/src/routes/events.ts:111`          | only if the code regresses                                   | introduced (untested line)                               |
+| G5  | No proof for the rename title of a hidden conversation                                                                                                                                                                                                                                                                  | `apps/api/src/routes/events.ts:100-108`      | only if the code regresses                                   | carried from round 1                                     |
 
-| #   | What reaches whom                                                                                                                                                                                                                                               | Where                                                                           | Origin                                                 |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| L1  | Full prompt of runs in a hidden folder, in title, body and push `tag`, to device push, inbox and stream and to `mordomo mcp`. End to end: two failures with sentinels running, default settings (threshold 2). The row has no `runId`, so it is judged visible. | `core/src/sentinels/repeatedFailure.ts:64-79`, `apps/api/src/access.ts:322-338` | pre-existing; contradicts AC 1, 6, 7                   |
-| L2  | Prompt text of hidden runs ("You did this twice", body and `href`) to push, inbox, mcp. Detector called directly.                                                                                                                                               | `core/src/skills/repeatDetector.ts:171-181`                                     | pre-existing                                           |
-| L3  | Task text of a hidden note in a reminder row (title, `messageParams.text`) to device push and inbox. Row injected in the shape `deliverReminders` writes, not end to end. The diff does rewrite the path in the push `tag`, which the base sent.                | `core/src/dashboards/reminders.ts:123-132`                                      | pre-existing                                           |
-| L4  | Name of a routine in a hidden folder, and the alert summary, to device push and inbox (`routine.alert` with `runId: null`; event injected for a real hidden routine).                                                                                           | `core/src/notifications/recorder.ts` `routine.alert`                            | pre-existing                                           |
-| L5  | `mordomo mcp` reads the index row with counts (`7 scanned · 7 added`, `messageParams`) with a folder hidden from agents.                                                                                                                                        | `apps/api/src/access.ts:367,412` (`hides: view.ownIndex()` is false for agents) | pre-existing behaviour; AC 13 of S2 unmet              |
-| L6  | Replaying the stream (`?since=0`) after a hidden conversation is deleted sends its `session.created` title in full: no session record, so no `cwd`, so no masking (fails open).                                                                                 | `apps/api/src/routes/events.ts:97-98`                                           | pre-existing content; hole in the new fix, AC 12 of S2 |
-| L7  | `session.updated` carries `lastRunId` of a hidden run to a device (the check reads only `runId`).                                                                                                                                                               | `apps/api/src/access.ts:342`                                                    | pre-existing                                           |
+Lesser, from reading only, not reproduced: the triage check is fail-open when the quoted run row is gone
+(`core/src/sentinels/triage.ts:196-198`).
 
-No leak found: `sessions.continue`, `POST /api/runs` with a hidden `sessionId` or `cwd` (all `404`, path written as
-`(pasta oculta)`), error bodies of `cancel`, `retry`, `children` (generic message, no path or name).
+## Other probes
 
-## Edited older tests
-
-C154, C176, C177, C48: no assertion about hidden content was weakened (C154 keeps `not.toContain(fin)` and pins title,
-`runId`, `href`; its hidden rows have no body). C159 narrowed: every `index` row is now dropped from the differential
-comparison (`tests/memoria.access-paths.test.ts:681-683`), so a difference in their other fields would not be seen.
+- Push: a hidden row's `tag`, title, body and `href` are the notice's (C1); no further leak found beyond rows G1 and G2
+  produce (those are judged visible, so a later push would carry them).
+- Sentinels list: no hidden text for a device; `lastTitle` and `lastFiredAt` of a hidden finding are null, so it is left
+  out without a notice (`apps/api/src/routes/sentinels.ts:28`; `docs/security.md` states this).
+- Stream: renaming a hidden conversation sends no title.
 
 ## Notes
 
-- `docs/security.md` says nothing of a hidden folder reaches the inbox with content; L1 to L4 contradict it.
-- `AGENTS.md` asks for profile `ui` on features that change a screen; this one adds screen copy (AC 11) and declares `standard`.
+- `docs/security.md` says a notification about a hidden run reaches a device as a notice with no content; G1 and G2
+  contradict it.
 
 ## Gate
 
-`npm test` - 4106 passed, 1 failed, 3 skipped. The failure is `tests/paineis.refresh.test.ts` C13, which also fails at `748c802`.
+`npm test` - 4113 passed, 1 failed, 3 skipped. The failure is `tests/paineis.refresh.test.ts` C13, which also fails at
+`748c802` (round 1 and the owner's note; not re-run on the base in this round). `eslint` on the changed files: clean.
