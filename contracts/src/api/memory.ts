@@ -2448,8 +2448,8 @@ export const memoryRoutes = {
     responses: { 200: JournalDaySchema.extend({ sections: JournalSectionsSchema }) },
     // cerebro-memoria-confiavel, door 12: a run's credential writes the journal only where agents may write.
     errors: [
-      err(403, "folder_hidden", "A run's credential: the journal is hidden from agents"),
-      err(403, "folder_read_only", "A run's credential: agents may only read the journal"),
+      err(403, "folder_hidden", "A run's credential or mordomo mcp: the journal is hidden from agents"),
+      err(403, "folder_read_only", "A run's credential or mordomo mcp: agents may only read the journal"),
     ],
   }),
   "memory.hygiene": route({

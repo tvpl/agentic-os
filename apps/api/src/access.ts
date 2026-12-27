@@ -1,3 +1,4 @@
+import type { NotificationRecord } from "@mordomo/contracts";
 import path from "node:path";
 import {
   HIDDEN_PATH_TEXT,
@@ -223,10 +224,12 @@ export interface DeviceRedactor {
 
 export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedactor {
   const settings = ctx.settings();
-  const restricts = view.access.restricts("devices");
+  // The audience judged: a device's view, or the agents' one for the principal `mcp` (seguranca-execucoes, door 3).
+  const audience = view.audience ?? "devices";
+  const restricts = view.access.restricts(audience);
   // With a list that could not be read every path is hidden from devices; free text is judged inside the places a file
   // of the owner can be (the home, the indexed folders), so `/api/…` or `/brain/…` stay as they are.
-  const everywhere = view.access.entries.some((e) => e.all && e.devices === "hide");
+  const everywhere = view.access.entries.some((e) => e.all && e[audience] === "hide");
   const places = [ctx.paths.home, ...settings.indexedFolders.map((f) => f.path)].flatMap((p) => [
     path.resolve(p),
     realpathLenient(p),
@@ -237,7 +240,7 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     return view.hidden(absolute);
   };
   // The ways a hidden folder is written in a citation (round 1, finding 5): `core/src/memory/citations.ts`.
-  const citations = citationRedactor(ctx.paths, view.access, "devices");
+  const citations = citationRedactor(ctx.paths, view.access, audience);
   /** A link of the screens (`#/brain/notes?open=…`, `/brain/reviews?path=…`) that opens a hidden file. */
   const linkHidden = (input: string): boolean => {
     const query = input.includes("?") ? input.slice(input.indexOf("?") + 1) : "";
@@ -377,4 +380,36 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
 /** The redactor of a paired device's request, or null for any other caller. */
 export function redactorFor(ctx: AppContext, principal: Principal | null | undefined): DeviceRedactor | null {
   return principal?.kind === "device" ? deviceRedactor(ctx, accessView(ctx, principal)) : null;
+}
+
+/**
+ * What a hidden row of the inbox is told as (seguranca-execucoes, door 2): nothing goes missing in silence, and nothing of
+ * the row but its place, its kind, its tone and whether it was read is said.
+ */
+export function hiddenNotice(n: NotificationRecord): NotificationRecord {
+  return {
+    id: n.id,
+    kind: n.kind,
+    tone: n.tone,
+    ts: n.ts,
+    read: n.read,
+    title: "Hidden notification",
+    body: "This notice is about a hidden folder. Open MordomoOS on the computer to read it.",
+    messageKey: "notification.hidden",
+    messageParams: null,
+    href: null,
+    approvalId: null,
+    runId: null,
+    dedupeKey: null,
+  };
+}
+
+/**
+ * A row of the inbox as the redactor's audience is told it. The row that says an index pass ended is about no hidden
+ * folder but counts every file: it is told without its counts.
+ */
+export function toldRow(redactor: DeviceRedactor, row: NotificationRecord): NotificationRecord {
+  if (row.kind === "index" && redactor.hides)
+    return redactor.value({ ...row, body: null, messageParams: null });
+  return redactor.hiddenNotification(row) ? hiddenNotice(row) : redactor.value(row);
 }

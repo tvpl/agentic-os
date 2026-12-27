@@ -745,7 +745,7 @@ describe("C47 the writes stay proposals", () => {
 });
 
 describe("C48 what the principal mcp keeps as today", () => {
-  it("C48 skills_run starts a run by owner with the skill's profile; inbox_unread lists the owner's unread; journal_append marks the agent with no folder check", async () => {
+  it("C48 skills_run starts a run by owner with the skill's profile; inbox_unread lists the owner's unread; journal_append marks the agent and obeys the journal folder", async () => {
     await fresh(async (w) => {
       const ownerRun = await w.call("POST", "/api/skills/workspace-digest/run", { inputs: {} });
       expect(ownerRun.status, JSON.stringify(ownerRun.body)).toBeLessThan(300);
@@ -769,12 +769,17 @@ describe("C48 what the principal mcp keeps as today", () => {
 
       const journal = path.join(w.memory, "journal");
       fs.mkdirSync(journal, { recursive: true });
-      await w.hideFromAgents(journal);
       const appended = await w.mcp("journal_append", { text: "uma linha do agente" });
       expect(appended).toEqual({ text: "Appended.", isError: false });
       const day = await w.call("GET", "/api/memory/journal");
       expect(day.status).toBe(200);
       expect(day.body.content).toContain("uma linha do agente (autor:: agente)");
+      // seguranca-execucoes, S4: hidden from agents, the journal is not written through mcp.
+      await w.hideFromAgents(journal);
+      const refused = await w.mcp("journal_append", { text: "outra linha" });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("folder_hidden");
+      expect((await w.call("GET", "/api/memory/journal")).body.content).not.toContain("outra linha");
     });
   });
 });

@@ -64,6 +64,15 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
     return run;
   };
 
+  /**
+   * `403 folder_hidden` for an action on a run a device is told nothing of (seguranca-execucoes, S3): the refusal says why.
+   * A run that is not there answers as before.
+   */
+  const actionable = (id: string, req: FastifyRequest) => {
+    if (ctx.runs.get(id) && redactorFor(ctx, req.principal)?.hiddenRun(id))
+      throw httpError(403, "This run uses a folder hidden from this device.", "folder_hidden");
+  };
+
   bind(app, "runs.get", async ({ params: { id } }, req) => {
     const run = visibleRun(id, req);
     return {
@@ -96,6 +105,7 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
     app,
     "runs.children.create",
     async ({ params: { id }, body }, req, reply) => {
+      actionable(id, req);
       const parent = ctx.runs.get(id)!;
       const { prompts, ...shared } = body;
       const cwd = body.cwd ?? parent.cwd;
@@ -153,13 +163,15 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
     return runFileDiff(ctx, resolved, roots, accessView(ctx, req.principal).settings);
   });
 
-  bind(app, "runs.cancel", async ({ params: { id } }) => {
+  bind(app, "runs.cancel", async ({ params: { id } }, req) => {
+    actionable(id, req);
     const ok = await ctx.execution.cancel(id);
     return { cancelled: ok };
   });
 
   /** Repeat the complete typed request retained with a run. */
   bind(app, "runs.retry", async ({ params: { id }, body: { submissionId } }, req, reply) => {
+    actionable(id, req);
     const started = ctx.execution.retry(
       id,
       { submissionId, startedBy: startedByOf(req) },

@@ -1,8 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { OsEvent, Settings } from "@mordomo/core";
+import type { NotificationRecord } from "@mordomo/contracts";
 import { currentEventVersion } from "@mordomo/contracts/events";
-import { accessView, redactorFor, settingsForDevice, zeroCounts } from "../access.js";
+import { accessView, redactorFor, toldRow, settingsForDevice, zeroCounts } from "../access.js";
 import type { AppContext } from "../context.js";
+import { HIDDEN_PATH_TEXT } from "@mordomo/core/internal";
 import { bind } from "../contract.js";
 import { ticketKey } from "../tickets.js";
 import { httpError } from "./common.js";
@@ -78,7 +80,30 @@ export function registerEventRoutes(app: FastifyInstance, ctx: AppContext): void
         return;
       }
       const redactor = redactorFor(ctx, req.principal)!;
-      if (redactor.hiddenEvent(e)) return;
+      if (redactor.hiddenEvent(e)) {
+        // A hidden notification is still announced, with nothing of its content (seguranca-execucoes, door 2).
+        if (e.type !== "notification.created") return;
+        ch.send({
+          id: e.id,
+          event: e.type,
+          data: { ...e, payload: toldRow(redactor, e.payload as NotificationRecord) },
+        });
+        return;
+      }
+      // A conversation's title is its first prompt: none of one in a folder hidden from devices is said
+      // (seguranca-execucoes, AC 18).
+      if (e.type.startsWith("session.")) {
+        const { sessionId, title } = e.payload as { sessionId?: string; title?: string };
+        const cwd = sessionId ? ctx.runs.sessions.get(sessionId)?.cwd : null;
+        if (title !== undefined && cwd && redactor.hiddenPath(cwd)) {
+          ch.send({
+            id: e.id,
+            event: e.type,
+            data: redactor.value({ ...e, payload: { ...(e.payload as object), title: HIDDEN_PATH_TEXT } }),
+          });
+          return;
+        }
+      }
       // The counts of an index pass are over every file: none to a device that has a folder hidden from it.
       const counted =
         redactor.hides && e.type.startsWith("index.") ? { ...e, payload: zeroCounts(e.payload) } : told(e);

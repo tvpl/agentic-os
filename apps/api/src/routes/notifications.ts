@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { redactorFor } from "../access.js";
+import { accessView, deviceRedactor, toldRow } from "../access.js";
 import type { AppContext } from "../context.js";
 import { bind } from "../contract.js";
 import { httpError } from "./common.js";
@@ -16,21 +16,14 @@ import { httpError } from "./common.js";
  */
 export function registerNotificationRoutes(app: FastifyInstance, ctx: AppContext): void {
   bind(app, "notifications.list", async ({ query: q }, req) => {
-    // A device is told of no notification of a hidden run, approval or file, and they are not in its unread count
-    // (cerebro-memoria-confiavel, amendment 5).
-    const device = redactorFor(ctx, req.principal);
-    if (!device) {
-      return {
-        items: ctx.notifications.list({ limit: q.limit, unreadOnly: q.unread === true }),
-        unread: ctx.notifications.unreadCount(),
-      };
-    }
-    const shown = (n: Parameters<typeof device.hiddenNotification>[0]) => !device.hiddenNotification(n);
-    const all = ctx.notifications.list({ limit: 1000, unreadOnly: q.unread === true }).filter(shown);
-    return {
-      items: all.slice(0, q.limit ?? all.length),
-      unread: ctx.notifications.list({ limit: 1000, unreadOnly: true }).filter(shown).length,
-    };
+    // A device and `mordomo mcp` are told of what is hidden from them as a notice with no content, never of its text
+    // (seguranca-execucoes, doors 2 and 3); it counts as any row does.
+    const listed = ctx.notifications.list({ limit: q.limit, unreadOnly: q.unread === true });
+    const unread = ctx.notifications.unreadCount();
+    const kind = req.principal?.kind;
+    if (kind !== "device" && kind !== "mcp") return { items: listed, unread };
+    const redactor = deviceRedactor(ctx, accessView(ctx, req.principal));
+    return { items: listed.map((n) => toldRow(redactor, n)), unread };
   });
 
   bind(app, "notifications.read", async ({ body }) => {

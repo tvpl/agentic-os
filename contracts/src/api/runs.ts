@@ -192,7 +192,11 @@ export const runRoutes = {
       200: z.object({ runs: z.array(RunLaunchSchema) }),
       202: z.object({ runs: z.array(RunLaunchSchema) }),
     },
-    errors: [notFound("The run"), ...startErrors],
+    errors: [
+      err(403, "folder_hidden", "A device: the run uses a folder hidden from it"),
+      notFound("The run"),
+      ...startErrors,
+    ],
   }),
   "runs.children.list": route({
     method: "GET",
@@ -224,6 +228,7 @@ export const runRoutes = {
     scope: "run",
     params: UuidParams,
     responses: { 200: z.object({ cancelled: z.boolean() }) },
+    errors: [err(403, "folder_hidden", "A device: the run uses a folder hidden from it")],
   }),
   "runs.retry": route({
     method: "POST",
@@ -235,6 +240,7 @@ export const runRoutes = {
     body: z.object({ submissionId: z.string().uuid() }),
     responses: { 200: RunLaunchSchema, 202: RunLaunchSchema },
     errors: [
+      err(403, "folder_hidden", "A device: the run uses a folder hidden from it"),
       notFound("The run"),
       err(409, "request_unavailable", "This older run kept no complete request to repeat safely"),
       err(409, "skill_unavailable", "The skill the run used is no longer available"),

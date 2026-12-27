@@ -41,6 +41,11 @@ export function notificationText(
       }),
       body: undefined,
     };
+  if (message?.messageKey === "notification.hidden" && lang === "pt-BR")
+    return {
+      title: "Aviso oculto",
+      body: "Este aviso é sobre uma pasta oculta. Abra o MordomoOS no computador para ler.",
+    };
   if (message?.messageKey === "proposals.invalidNotice")
     return { title: tf(lang, "proposals.invalidNotice"), body };
   if (!locale.startsWith("pt")) return { title, body };

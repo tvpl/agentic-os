@@ -391,10 +391,15 @@ The owner's token is never bound by a level: the owner reads and writes every fo
   no file, and the rule syntax is not exercised against the installed CLI here. Beyond the files, every answer a device reads leaves out what exists only through a hidden
   path, and writes a hidden path in free text as `(pasta oculta)` (plan amendment 5): the runs that ran in, or were
   handed, a hidden folder (absent from `GET /api/runs` and a run's children, `404 not_found` for the run, its stream,
-  its children and its diff), their conversations, approvals (which a device can neither read nor resolve) and
-  notifications; the events of the stream about them; the context sources of objectives; the routines whose working
+  its children and its diff), their conversations, approvals (which a device can neither read nor resolve); the
+  events of the stream about them; the context sources of objectives; the routines whose working
   folder is hidden; the connectors whose entry point is; the facets of `GET /api/memory/status`; and the text of
-  skills, their notes and their text resources. A run, approval or notification whose run (or approval) can no longer
+  skills, their notes and their text resources. **Nothing of the inbox goes missing in silence** (the owner,
+  27/12/2026): a notification about a hidden run, approval or folder reaches a device's list, its event stream and its
+  push subscription as a notice with no content (`Hidden notification`: no text, link or run), and `mordomo mcp` is
+  given the same for what is hidden from agents; a push to a device is judged when it is sent, and with no judge it is not
+  sent. `POST /api/runs/:id/cancel`, `/retry` and `/children` of such a run answer a device `403 folder_hidden`. The
+  title of a conversation in a hidden folder is `(pasta oculta)` on the stream. A run, approval or notification whose run (or approval) can no longer
   be found is hidden from a device while devices have a hidden folder (it fails closed). The search's and the recall's
   `score` for a device, and for a run's credential, is `1 / position` in the list it gets (plan amendment 4), and the
   order itself is the one the search would give with the hidden folders not there (plan amendment 7): bm25 weighs a word
@@ -434,10 +439,10 @@ The owner's token is never bound by a level: the owner reads and writes every fo
   does not keep (plan amendment 17). A move the system makes itself (the cleanup's move) is recorded at once and is not
   in this limit. A device with a hidden folder, or one whose index is its own because a root holds `artifacts/exports/`
   or `guard/`, is given no count of the index pass
-  (`lastIndex.stats`, the progress of a pass, the `index.*` events, the inbox row "Index finished" are zero or absent;
+  (`lastIndex.stats`, the progress of a pass, the `index.*` events, are zero or absent, and the inbox row "Index finished" is told without its counts;
   the doctor report prints no "files scanned" and counts and names only the indexed folders the device sees;
-  `semantic.vectors` and `semantic.sections` count the files with vectors and the section vectors it sees), and a row or event about a hidden folder (an `fsWatch` sentinel's, `messageParams.folder`) does not exist for it:
-  dropped, not renamed, since a renamed row would still say that files changed, how many and when. Changing
+  `semantic.vectors` and `semantic.sections` count the files with vectors and the section vectors it sees), and an event or sentinel row about a hidden folder (an `fsWatch` sentinel's, `messageParams.folder`) says nothing of
+  it: in the inbox it is the notice with no content, in the sentinels' list it is left out. Changing
   `folderAccess` starts an index pass. What a device is not spared: that a pass ran and when (`lastIndex.at`, the doctor's
   time of the last pass, the order of the event ids), which a change to a file it can see shows as well; the differential
   probe of C159 scrubs exactly those clocks.
@@ -479,7 +484,7 @@ The owner's token is never bound by a level: the owner reads and writes every fo
   `403 forbidden`; an `x-mordomo-as` other than `mcp` is `400 validation`). **This is not containment:** the process
   holds the owner's token, and whoever holds it can call the API without the header and read as the owner; the header
   binds the tools MordomoOS hands an agent, not a program that reads the token. `skills_run` and `inbox_unread` stay
-  the owner's, and `journal_append` appends with the agent's mark and no folder check.
+  the owner's, and `journal_append` appends with the agent's mark, and only where agents may write (`403` otherwise).
   A name is hidden whole only where it is written as a path: a bare folder name in a sentence (`fin`) is not a
   citation and stays; the tail of a hidden path stops at the first space, so the part of a file name after a space
   below a hidden folder may stay. The output of a run the owner (or a routine) started that was handed a folder hidden from

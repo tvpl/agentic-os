@@ -1,3 +1,5 @@
+import type { NotificationRecord } from "@mordomo/contracts";
+import { accessView, deviceRedactor, toldRow } from "./access.js";
 import crypto from "node:crypto";
 import { DASHBOARD_ANSWER_SKILL } from "@mordomo/contracts";
 import type { HealthStatus, PermissionBroker, ProviderCapabilities, RunMode } from "@mordomo/core";
@@ -271,6 +273,12 @@ export class AppContext extends MordomoEngine {
   }
 
   private readonly unsubscribeCredentials: () => void;
+
+  /** Door 1 of seguranca-execucoes: a device's push is judged as its inbox is. */
+  protected override pushRowForDevice(row: NotificationRecord, deviceId: string): NotificationRecord | null {
+    const view = accessView(this, { kind: "device", deviceId });
+    return toldRow(deviceRedactor(this, view), row);
+  }
 
   /** Re-create the provider adapters from the settings on disk (binaryPath etc.). */
   override reloadAdapters(): void {

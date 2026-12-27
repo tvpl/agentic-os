@@ -630,8 +630,9 @@ export function registerMemoryRoutes(app: FastifyInstance, ctx: AppContext): voi
 
   bind(app, "memory.journal.append", async ({ body }, req) => {
     const run = req.principal?.kind === "run";
-    // A run's credential writes the journal only where agents may write (cerebro-memoria-confiavel, door 12).
-    if (run) {
+    // A run's credential, and `mordomo mcp`, write the journal only where agents may write (cerebro-memoria-confiavel,
+    // door 12; seguranca-execucoes, S4).
+    if (run || req.principal?.kind === "mcp") {
       const view = accessView(ctx, req.principal);
       const day = journalPath(ctx.paths, body.date ?? localDateString());
       const level = [journalDir(ctx.paths), day].map((p) => view.access.level(p, "agents"));

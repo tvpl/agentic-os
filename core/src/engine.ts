@@ -12,6 +12,7 @@
  * `resolveCwd`), so a program embedding the engine gets the same rules the
  * HTTP API applies.
  */
+import type { NotificationRecord } from "@mordomo/contracts";
 import path from "node:path";
 import { isDeviceActor } from "@mordomo/contracts";
 import type { AgentAdapter, PermissionBroker, RunMode } from "./agents/types.js";
@@ -204,6 +205,14 @@ export class MordomoEngine {
   readonly sentinels: SentinelRunner;
   /** The guard of `memory/MEMORY.md` around every write run (cerebro-memoria-confiavel, door 8). */
   readonly memoryGuard: MemoryGuard;
+  /**
+   * What a paired device's push subscription is told of an inbox row. An engine that cannot judge what is hidden from a
+   * device sends it nothing; the API service overrides this.
+   */
+  protected pushRowForDevice(_row: NotificationRecord, _deviceId: string): NotificationRecord | null {
+    return null;
+  }
+
   /** Registered providers (manifests + factories). */
   readonly providers: ProviderRegistry;
   /** Web Push subscriptions and the VAPID pair. */
@@ -473,6 +482,7 @@ export class MordomoEngine {
         getSettings: () => this.settings(),
         store: this.push,
         resolveHost: this.pushResolver,
+        forDevice: (row, deviceId) => this.pushRowForDevice(row, deviceId),
       }),
     );
     // The observers themselves. Nothing is watched or polled until `start()`.
