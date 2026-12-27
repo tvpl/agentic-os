@@ -3,7 +3,7 @@
 Profile: ui
 Plan: `.specs/features/seguranca-execucoes/plan.md`
 
-29 checks em 5 fatias · 3 portas · nenhuma pergunta aberta
+31 checks em 5 fatias · 3 portas · nenhuma pergunta aberta
 
 ## Checks
 
@@ -105,6 +105,12 @@ Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C28 "`
 
 **C29** - O fluxo do dispositivo mantém o `lastRunId` visível e não diz o título novo de uma conversa escondida (AC 18)
 Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C29 "`
+
+**C30** - A linha de rotina calada de uma pasta escondida, e a de uma rotina que já não existe, são avisos ocultos (AC 20)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C30 "`
+
+**C31** - A repetição, pelo dono, de uma execução de triagem fica escondida do dispositivo e do `mcp` como a original (AC 23)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C31 "`
 
 ## Binding sources
 

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deliverPush } from "../core/src/channels/pushChannel.js";
+import { silentRoutineAlerts } from "../core/src/sentinels/silentRoutine.js";
 import { triageSentinel } from "../core/src/sentinels/triage.js";
 import { detectRepeatedPrompts } from "../core/src/skills/repeatDetector.js";
 import { code, runWorld, type Json, type RunWorld } from "./helpers/memoriaWorld.js";
@@ -372,6 +373,66 @@ describe("S5 rows that quote what is hidden", () => {
     expect(said).toContain("(pasta oculta)");
     expect(said).not.toContain("ZZSEGREDO novo");
     expect(said).toContain(`"lastRunId":"${seen.id}"`);
+  });
+
+  it("C30 the silent row of a routine of a hidden folder, and a row of a routine that is gone, name nothing", async () => {
+    w.ctx.routines.save({
+      id: "zzcalada",
+      name: "ZZSEGREDO calada",
+      prompt: "oi",
+      workingDir: closed,
+      enabled: false,
+      kind: "cron",
+      schedule: "0 3 * * *",
+    } as never);
+    both();
+    const [alert] = silentRoutineAlerts([
+      {
+        id: "zzcalada",
+        name: "ZZSEGREDO calada",
+        enabled: true,
+        expectedIntervalMs: 60_000,
+        lastFiredAt: null,
+        createdAt: 0,
+      },
+    ]);
+    w.ctx.events.emit("sentinel.fired", alert!);
+    w.ctx.notifications.add({
+      kind: "routine",
+      title: "ZZSEGREDO sumida",
+      messageParams: { routineId: "zzsumida" },
+    });
+    await settle();
+    expect(JSON.stringify(await inbox(w.owner()))).toContain("ZZSEGREDO calada");
+    expect((await inbox(deviceHeaders)).items.map((n) => n.title)).toEqual([HIDDEN, HIDDEN]);
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+    expect(await toldOthers()).not.toContain("zzcalada");
+  });
+
+  it("C31 the owner's retry of a triage run is hidden while a folder is, as the run it repeats", async () => {
+    const sentinel = w.ctx.runs.create({
+      origin: "sentinel",
+      provider: "claude",
+      prompt: "ZZSEGREDO triage",
+      request: { version: 1, kind: "system", prompt: "ZZSEGREDO triage", mode: "read_only" },
+      cwd: w.home,
+      model: null,
+      effort: "low",
+      mode: "read_only",
+      timeoutMs: 60_000,
+      profile: "read_only",
+      startedBy: null,
+    });
+    const retried = await act(sentinel.id, "retry", w.owner());
+    expect(retried.status, JSON.stringify(retried.body)).toBe(200);
+    await w.ctx.execution.wait(retried.body.runId);
+    both();
+    const seen = await w.call("GET", `/api/runs/${retried.body.runId}`, undefined, deviceHeaders);
+    expect(seen.status).toBe(404);
+    expect(JSON.stringify((await w.call("GET", "/api/runs", undefined, deviceHeaders)).body)).not.toContain(
+      "ZZSEGREDO",
+    );
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
   });
 
   it("C23 mordomo mcp reads no count of an index pass while a folder is hidden from agents", async () => {

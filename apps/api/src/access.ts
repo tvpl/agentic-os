@@ -319,8 +319,10 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
       const inputs = run.request?.kind === "skill" ? run.request.inputs : {};
       // A triage run quotes what a sentinel found, and nothing kept with it says where that text came from: while a
       // folder is hidden it, and the row it writes, count as hidden (seguranca-execucoes, AC 21).
+      // Retrying one keeps the prompt and points at it (`parentRunId`), so the copy counts as it does.
+      const parent = run.parentRunId ? ctx.runs.get(run.parentRunId) : null;
       hidden =
-        (run.origin === "sentinel" && restricts) ||
+        ((run.origin === "sentinel" || parent?.origin === "sentinel") && restricts) ||
         (run.cwd !== null && hiddenPath(run.cwd)) ||
         // An input may name several files, one per line (a summary's `sources`, a batch's `files`): the run is hidden
         // when any of them is, not only the first.
