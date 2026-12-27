@@ -110,6 +110,9 @@ Nenhuma rota nova; mudam quem recebe o quê e os códigos de recusa.
 20. IF uma linha cita o texto de uma execução escondida (falha repetida, "você fez isso duas vezes"), de uma nota escondida (lembrete) ou de uma rotina de pasta escondida (alerta, rotina calada) THEN o sistema SHALL tratá-la como aviso escondido no push, na lista, nos eventos e no `mcp`
 21. IF o achado de uma sentinela cita uma execução escondida THEN o sistema SHALL NOT mandá-lo à triagem
 
+22. IF há uma pasta escondida do público e uma linha cita prompt ou rotina sem dizer qual (gravada antes desta feature) THEN o sistema SHALL tratá-la como aviso escondido
+23. IF há uma pasta escondida do público THEN o sistema SHALL tratar como escondidas as execuções de triagem e os avisos delas
+
 **Independent test:** com uma pasta escondida, falhar uma execução nela: o celular recebe "Hidden notification" sem o texto; `cancel` pelo celular responde 403.
 
 ## Out of scope

@@ -399,7 +399,9 @@ The owner's token is never bound by a level: the owner reads and writes every fo
   push subscription as a notice with no content (`Hidden notification`: no text, link or run), and `mordomo mcp` is
   given the same for what is hidden from agents; a push to a device is judged when it is sent, and with no judge it is not
   sent. `POST /api/runs/:id/cancel`, `/retry` and `/children` of such a run answer a device `403 folder_hidden`. The
-  title of a conversation in a hidden folder is `(pasta oculta)` on the stream. A run, approval or notification whose run (or approval) can no longer
+  title of a conversation in a hidden folder is `(pasta oculta)` on the stream. While a folder is hidden, a row that quotes a prompt or a
+  routine without saying which (written before this was recorded), a sentinel's triage run and the triage's own row count
+  as hidden. A run, approval or notification whose run (or approval) can no longer
   be found is hidden from a device while devices have a hidden folder (it fails closed). The search's and the recall's
   `score` for a device, and for a run's credential, is `1 / position` in the list it gets (plan amendment 4), and the
   order itself is the one the search would give with the hidden folders not there (plan amendment 7): bm25 weighs a word

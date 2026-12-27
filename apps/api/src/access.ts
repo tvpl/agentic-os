@@ -317,7 +317,10 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     if (!run) hidden = restricts;
     else {
       const inputs = run.request?.kind === "skill" ? run.request.inputs : {};
+      // A triage run quotes what a sentinel found, and nothing kept with it says where that text came from: while a
+      // folder is hidden it, and the row it writes, count as hidden (seguranca-execucoes, AC 21).
       hidden =
+        (run.origin === "sentinel" && restricts) ||
         (run.cwd !== null && hiddenPath(run.cwd)) ||
         // An input may name several files, one per line (a summary's `sources`, a batch's `files`): the run is hidden
         // when any of them is, not only the first.
@@ -335,6 +338,21 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     if (typeof payload.runId === "string" && hiddenRun(payload.runId)) return true;
     return typeof payload.input?.cwd === "string" && hiddenPath(payload.input.cwd);
   };
+  /**
+   * A row that quotes a prompt or a routine and does not say which: written before the rows recorded it. It cannot be
+   * judged, so it counts as hidden while a folder is (fail closed).
+   */
+  const ofUnknownOrigin = (n: {
+    kind?: string;
+    runId?: string | null;
+    dedupeKey?: string | null;
+    messageParams?: Record<string, unknown> | null;
+  }): boolean => {
+    const key = n.dedupeKey ?? "";
+    if (key.startsWith("repeat:") || key.startsWith("sentinel:repeatedFailure:")) return !n.runId;
+    if (n.kind !== "routine" && !key.startsWith("sentinel:silentRoutine:")) return false;
+    return !n.runId && typeof n.messageParams?.routineId !== "string";
+  };
   const hiddenNotification = (n: {
     kind?: string;
     runId?: string | null;
@@ -345,6 +363,7 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     // The row that says an index pass ended counts every file, the hidden ones included.
     if (n.kind === "index" && view.ownIndex()) return true;
     if (aboutHidden(n)) return true;
+    if (restricts && ofUnknownOrigin(n)) return true;
     if (n.runId && hiddenRun(n.runId)) return true;
     if (n.approvalId) {
       const approval = ctx.approvals.get(n.approvalId);

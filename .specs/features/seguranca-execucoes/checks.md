@@ -3,7 +3,7 @@
 Profile: ui
 Plan: `.specs/features/seguranca-execucoes/plan.md`
 
-25 checks em 5 fatias · 3 portas · nenhuma pergunta aberta
+29 checks em 5 fatias · 3 portas · nenhuma pergunta aberta
 
 ## Checks
 
@@ -93,6 +93,18 @@ Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C24 "`
 
 **C25** - A triagem não é iniciada para um achado que cita uma execução escondida, e é para uma visível (AC 21)
 Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C25 "`
+
+**C26** - As quatro linhas no formato antigo chegam como aviso oculto havendo pasta escondida, e inteiras sem nenhuma (AC 22)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C26 "`
+
+**C27** - Uma execução de triagem feita antes de a pasta ser escondida, e o aviso dela, ficam escondidos do dispositivo e do `mcp` (AC 23)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C27 "`
+
+**C28** - Um lembrete de nota que saiu do índice é aviso oculto havendo pasta escondida (AC 20)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C28 "`
+
+**C29** - O fluxo do dispositivo mantém o `lastRunId` visível e não diz o título novo de uma conversa escondida (AC 18)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C29 "`
 
 ## Binding sources
 

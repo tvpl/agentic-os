@@ -313,6 +313,67 @@ describe("S5 rows that quote what is hidden", () => {
     expect((await triage(seenId)).skipped).not.toBe("disabled");
   });
 
+  it("C26 a row written before rows recorded where their text came from is hidden while a folder is", async () => {
+    const old = [
+      { kind: "system", dedupeKey: "sentinel:repeatedFailure:2026-12-01:prompt:zz" },
+      { kind: "system", dedupeKey: "repeat:abc:2026-W48" },
+      { kind: "system", dedupeKey: "sentinel:silentRoutine:2026-12-01:zz" },
+      { kind: "routine" },
+    ] as const;
+    for (const row of old) w.ctx.notifications.add({ ...row, title: "ZZSEGREDO", body: "ZZSEGREDO" });
+    both();
+    const told = await inbox(deviceHeaders);
+    expect(told.items.map((n) => n.title)).toEqual(old.map(() => HIDDEN));
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+    w.update((s) => (s.folderAccess = []));
+    expect((await inbox(deviceHeaders)).items.map((n) => n.title)).toEqual(old.map(() => "ZZSEGREDO"));
+  });
+
+  it("C27 a triage run and its row are hidden while a folder is, though nothing was hidden when it ran", async () => {
+    const run = w.ctx.runs.create({
+      origin: "sentinel",
+      provider: "claude",
+      prompt: "ZZSEGREDO triage",
+      request: { version: 1, kind: "system", prompt: "ZZSEGREDO triage", mode: "read_only" },
+      cwd: w.home,
+      model: null,
+      effort: "low",
+      mode: "read_only",
+      timeoutMs: 60_000,
+      profile: "read_only",
+      startedBy: null,
+    });
+    w.ctx.notifications.add({ kind: "system", title: "ZZSEGREDO", runId: run.id });
+    both();
+    expect((await inbox(deviceHeaders)).items.map((n) => n.title)).toEqual([HIDDEN]);
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+    expect((await w.call("GET", `/api/runs/${run.id}`, undefined, deviceHeaders)).status).toBe(404);
+  });
+
+  it("C28 a reminder of a note that is gone is hidden while a folder is", async () => {
+    both();
+    w.ctx.notifications.add({ kind: "reminder", title: "ZZSEGREDO", href: "/brain?sel=999999" });
+    expect((await inbox(deviceHeaders)).items.map((n) => n.title)).toEqual([HIDDEN]);
+  });
+
+  it("C29 the stream keeps a visible lastRunId, and says no new title of a hidden conversation", async () => {
+    const hiddenSession = w.ctx.runs.get(await failIn(closed))!.sessionId!;
+    const seen = w.ctx.runs.get(await failIn(w.home))!;
+    const pass = await ticket(w, deviceHeaders, { target: "events" });
+    const said = await stream(w, `/api/events?ticket=${pass}`, /"turns":7[^\n]*\n\n/, async () => {
+      w.ctx.events.emit("session.updated", { sessionId: hiddenSession, title: "ZZSEGREDO novo" });
+      w.ctx.events.emit("session.updated", {
+        sessionId: seen.sessionId!,
+        lastRunId: seen.id,
+        turns: 7,
+        costUsd: 0,
+      });
+    });
+    expect(said).toContain("(pasta oculta)");
+    expect(said).not.toContain("ZZSEGREDO novo");
+    expect(said).toContain(`"lastRunId":"${seen.id}"`);
+  });
+
   it("C23 mordomo mcp reads no count of an index pass while a folder is hidden from agents", async () => {
     access("hide", "read");
     w.ctx.notifications.add({ kind: "index", title: "Index finished", body: "26 scanned", read: true });
