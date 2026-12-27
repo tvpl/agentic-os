@@ -447,5 +447,5 @@ Decisões de produto e de processo que a feature `distribuicao` tomou com o padr
 
 ### seguranca-execucoes
 
-1. **(open) A verificação independente terminou em FAIL na terceira e última rodada (27/12/2026).** As faltas eram dois testes (rotina calada e rotina removida) e um caminho estreito: refazer uma execução de triagem criava uma cópia legível por um dispositivo. Os três foram feitos depois (C30, C31; `apps/api/src/access.ts`), com a suíte rodada pelo autor e **sem** verificação independente. O dono decide: fechar assim ou pedir outra rodada.
+1. **Encerrada pelo dono em 27/12/2026, por escalada.** A verificação independente terminou em FAIL na terceira e última rodada: faltavam dois testes (rotina calada e rotina removida) e havia um caminho estreito (refazer uma execução de triagem criava uma cópia legível por um dispositivo). Os três foram feitos depois (C30, C31; `apps/api/src/access.ts`), com a suíte rodada pelo autor e **sem** verificação independente.
 2. **Listas e painel de sentinelas continuam omitindo o que é escondido** (execuções, conversas, último aviso de cada sentinela). Padrão: fora desta feature. Alternativa: marcadores "oculto" também nessas telas.
