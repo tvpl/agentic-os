@@ -1,9 +1,9 @@
 # Segurança das execuções e avisos checks
 
-Profile: standard
+Profile: ui
 Plan: `.specs/features/seguranca-execucoes/plan.md`
 
-18 checks em 4 fatias · 3 portas · nenhuma pergunta aberta
+25 checks em 5 fatias · 3 portas · nenhuma pergunta aberta
 
 ## Checks
 
@@ -60,7 +60,7 @@ Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C12 "`
 **C13** - `retry` e `children` por um dispositivo de uma execução cuja entrada é escondida (pasta de trabalho visível) respondem `403 folder_hidden` e a contagem de execuções não muda (AC 13)
 Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C13 "`
 
-**C14** - O dono refaz a execução de C13 e cancela a de C12, e o dispositivo refaz e cancela uma execução visível, todos com `200` (AC 14)
+**C14** - O dono refaz a execução de C13 e cancela a de C12, e o dispositivo refaz, cancela e cria filhas de uma execução visível, todos aceitos (AC 14)
 Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C14 "`
 
 ### S4 - diário · 2 files · 35 KB · ~9k
@@ -70,6 +70,33 @@ Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C15 "`
 
 **C16** - Com o diário escrevível, o `mcp` recebe `200` e a linha entra (AC 17)
 Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C16 "`
+
+### S5 - o que cita o escondido · 8 files · 100 KB · ~25k
+
+**C19** - Duas falhas numa pasta escondida: a linha de falha repetida existe para o dono e nenhum texto do prompt chega à lista, ao push do dispositivo nem ao `mcp` (AC 20)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C19 "`
+
+**C20** - A linha "você fez isso duas vezes" de prompts escondidos existe para o dono e não leva o texto a ninguém mais (AC 20)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C20 "`
+
+**C21** - Um lembrete cujo link abre uma nota escondida não leva o texto a ninguém mais (AC 20)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C21 "`
+
+**C22** - O alerta de uma rotina de pasta escondida não leva o nome, o id nem o resumo (AC 20)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C22 "`
+
+**C23** - Com pasta escondida dos agentes, o `mcp` lê a linha de indexação sem as contagens (AC 19)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C23 "`
+
+**C24** - O replay de uma conversa apagada não diz o título, e um `lastRunId` escondido não é dito (AC 18)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C24 "`
+
+**C25** - A triagem não é iniciada para um achado que cita uma execução escondida, e é para uma visível (AC 21)
+Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C25 "`
+
+## Binding sources
+
+Nenhuma: o plano não marca fonte como obrigatória.
 
 ## Coverage
 
@@ -97,4 +124,4 @@ Proof: `npx vitest run tests/seguranca.execucoes.test.ts -t "C16 "`
 
 ## Handoff
 
-- S1-S4 = ~66k, abaixo do orçamento de 150k: um construtor, sem pergunta
+- S1-S5 = ~91k, abaixo do orçamento de 150k: um construtor, sem pergunta

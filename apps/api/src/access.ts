@@ -245,6 +245,14 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
   const linkHidden = (input: string): boolean => {
     const query = input.includes("?") ? input.slice(input.indexOf("?") + 1) : "";
     const params = new URLSearchParams(query);
+    // A reminder's link names the note it quotes by its id in the index; one no longer there is hidden while any
+    // folder is (fail closed).
+    const sel = /^#?\/brain\?/.test(input) ? params.get("sel") : null;
+    if (sel !== null && /^\d+$/.test(sel)) {
+      const file = ctx.db.prepare("SELECT path FROM files WHERE id = ?").get(Number(sel)) as
+        { path: string } | undefined;
+      if (file ? hiddenPath(file.path) : restricts) return true;
+    }
     return ["path", "open"].some((key) => {
       const v = params.get(key);
       return v !== null && ((path.isAbsolute(v) && hiddenPath(v)) || citations.whole(v));
@@ -275,8 +283,16 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
    */
   const aboutHidden = (item: unknown): boolean => {
     if (item === null || typeof item !== "object") return false;
-    const folder = ((item as { messageParams?: { folder?: unknown } | null }).messageParams ?? {}).folder;
-    return typeof folder === "string" && hiddenPath(folder);
+    const about = item as { routineId?: unknown; messageParams?: Record<string, unknown> | null };
+    const { folder, routineId: named, runId } = about.messageParams ?? {};
+    if (typeof runId === "string" && hiddenRun(runId)) return true;
+    if (typeof folder === "string" && hiddenPath(folder)) return true;
+    // A routine's name and summary are about its working folder; a routine no longer there fails closed.
+    const routineId = typeof named === "string" ? named : about.routineId;
+    if (typeof routineId !== "string") return false;
+    const routine = ctx.routines.get(routineId);
+    if (!routine) return restricts;
+    return Boolean(routine.workingDir && hiddenPath(routine.workingDir));
   };
   const value = <T>(input: T): T => {
     const walk = (node: unknown): unknown => {
@@ -343,7 +359,7 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     if (event.type.startsWith("notification.") && typeof p.id === "string" && "title" in p) {
       return hiddenNotification(p as Parameters<typeof hiddenNotification>[0]);
     }
-    if (event.type === "sentinel.fired" && aboutHidden(p)) return true;
+    if ((event.type === "sentinel.fired" || event.type === "routine.alert") && aboutHidden(p)) return true;
     if (event.type.startsWith("approval.") && typeof p.id === "string") {
       const approval = ctx.approvals.get(p.id);
       return approval ? hiddenApproval(approval) : restricts;
@@ -409,7 +425,8 @@ export function hiddenNotice(n: NotificationRecord): NotificationRecord {
  * folder but counts every file: it is told without its counts.
  */
 export function toldRow(redactor: DeviceRedactor, row: NotificationRecord): NotificationRecord {
-  if (row.kind === "index" && redactor.hides)
+  // `hides` is the devices' own index; for the agents' audience what counts is that something is hidden from them.
+  if (row.kind === "index" && (redactor.hides || redactor.restricts))
     return redactor.value({ ...row, body: null, messageParams: null });
   return redactor.hiddenNotification(row) ? hiddenNotice(row) : redactor.value(row);
 }

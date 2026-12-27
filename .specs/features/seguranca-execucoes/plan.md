@@ -84,8 +84,6 @@ Nenhuma rota nova; mudam quem recebe o quê e os códigos de recusa.
 9. WHEN o dono pede a lista sem o cabeçalho `x-mordomo-as` THEN o sistema SHALL devolver todas as notificações como antes
 10. WHEN um evento `notification.created` de uma notificação escondida vai ao fluxo de um dispositivo THEN o sistema SHALL enviar o aviso oculto como carga
 11. WHEN a interface em pt-BR mostra o aviso oculto THEN o sistema SHALL escrever `Aviso oculto` e `Este aviso é sobre uma pasta oculta. Abra o MordomoOS no computador para ler.`
-12. WHEN um evento `session.*` de uma conversa em pasta escondida vai ao fluxo de um dispositivo THEN o sistema SHALL escrever o título como `(pasta oculta)` (achado na construção: o título é o primeiro prompt)
-13. WHEN há uma pasta escondida do público THEN o sistema SHALL mostrar a linha de indexação concluída sem corpo nem parâmetros (as contagens incluem os arquivos escondidos), em vez de omiti-la
 
 ### S3: cancelar, refazer e criar filhas (P1)
 
@@ -102,6 +100,15 @@ Nenhuma rota nova; mudam quem recebe o quê e os códigos de recusa.
 15. IF o diário está oculto para agentes THEN `POST /api/memory/journal/append` com o principal `mcp` SHALL responder `403 folder_hidden` sem escrever
 16. IF o diário é só leitura para agentes THEN o sistema SHALL responder ao `mcp` `403 folder_read_only` sem escrever
 17. WHEN o diário é escrevível por agentes THEN o sistema SHALL acrescentar a linha do `mcp` como antes
+
+### S5: o que cita o escondido (P1, achado pela verificação e pela construção)
+
+**Acceptance Criteria**
+
+18. WHEN um evento `session.*` de uma conversa em pasta escondida, ou de uma conversa que já não existe havendo pasta escondida, vai ao fluxo de um dispositivo THEN o sistema SHALL escrever o título como `(pasta oculta)` e SHALL NOT dizer um `lastRunId` escondido
+19. WHEN há uma pasta escondida do público THEN o sistema SHALL mostrar a linha de indexação concluída sem corpo nem parâmetros (as contagens incluem os arquivos escondidos), em vez de omiti-la
+20. IF uma linha cita o texto de uma execução escondida (falha repetida, "você fez isso duas vezes"), de uma nota escondida (lembrete) ou de uma rotina de pasta escondida (alerta, rotina calada) THEN o sistema SHALL tratá-la como aviso escondido no push, na lista, nos eventos e no `mcp`
+21. IF o achado de uma sentinela cita uma execução escondida THEN o sistema SHALL NOT mandá-lo à triagem
 
 **Independent test:** com uma pasta escondida, falhar uma execução nela: o celular recebe "Hidden notification" sem o texto; `cancel` pelo celular responde 403.
 

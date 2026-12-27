@@ -90,19 +90,28 @@ export function registerEventRoutes(app: FastifyInstance, ctx: AppContext): void
         });
         return;
       }
-      // A conversation's title is its first prompt: none of one in a folder hidden from devices is said
-      // (seguranca-execucoes, AC 18).
+      // A conversation's title is its first prompt and `lastRunId` names a run: neither is said of what is hidden from
+      // devices; a conversation that is gone is judged hidden while devices have a hidden folder (seguranca-execucoes).
       if (e.type.startsWith("session.")) {
-        const { sessionId, title } = e.payload as { sessionId?: string; title?: string };
-        const cwd = sessionId ? ctx.runs.sessions.get(sessionId)?.cwd : null;
-        if (title !== undefined && cwd && redactor.hiddenPath(cwd)) {
-          ch.send({
-            id: e.id,
-            event: e.type,
-            data: redactor.value({ ...e, payload: { ...(e.payload as object), title: HIDDEN_PATH_TEXT } }),
-          });
-          return;
-        }
+        const { sessionId, title, lastRunId, ...rest } = e.payload as {
+          sessionId?: string;
+          title?: string;
+          lastRunId?: string | null;
+        };
+        const session = sessionId ? ctx.runs.sessions.get(sessionId) : null;
+        const hidden = session
+          ? Boolean(session.cwd && redactor.hiddenPath(session.cwd))
+          : redactor.restricts;
+        const payload = {
+          ...rest,
+          sessionId,
+          ...(title === undefined ? {} : { title: hidden ? HIDDEN_PATH_TEXT : title }),
+          ...(lastRunId === undefined
+            ? {}
+            : { lastRunId: lastRunId && !redactor.hiddenRun(lastRunId) ? lastRunId : null }),
+        };
+        ch.send({ id: e.id, event: e.type, data: redactor.value({ ...e, payload }) });
+        return;
       }
       // The counts of an index pass are over every file: none to a device that has a folder hidden from it.
       const counted =

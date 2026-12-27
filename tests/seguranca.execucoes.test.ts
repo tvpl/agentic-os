@@ -1,6 +1,8 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deliverPush } from "../core/src/channels/pushChannel.js";
+import { triageSentinel } from "../core/src/sentinels/triage.js";
+import { detectRepeatedPrompts } from "../core/src/skills/repeatDetector.js";
 import { code, runWorld, type Json, type RunWorld } from "./helpers/memoriaWorld.js";
 import { stream, ticket } from "./helpers/sse.js";
 
@@ -204,6 +206,138 @@ describe("S2 events of a conversation", () => {
   });
 });
 
+/** What a device's list, its push and `mordomo mcp` were told, as one text. */
+const toldOthers = async () =>
+  JSON.stringify([await inbox(deviceHeaders), to("https://push.example/device"), await inbox(mcp())]);
+
+describe("S5 rows that quote what is hidden", () => {
+  const both = () => access("hide", "hide");
+
+  it("C19 the row of a repeated failure carries no prompt of a hidden run", async () => {
+    w.ctx.sentinels.start();
+    w.update((s) => (s.sentinels.triage.enabled = false));
+    await failIn(closed);
+    await failIn(closed);
+    both();
+    expect(JSON.stringify(await inbox(w.owner()))).toContain("failed 2 times");
+    expect(await toldOthers()).not.toContain("ZZSEGREDO plano do cliente failed");
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+    w.ctx.sentinels.stop();
+  });
+
+  it("C20 the row of a repeated prompt carries none of a hidden run", async () => {
+    await failIn(closed);
+    await failIn(closed);
+    both();
+    sent.length = 0;
+    detectRepeatedPrompts({
+      db: w.ctx.db,
+      getSettings: () => w.ctx.settings(),
+      skills: { list: () => [] },
+      notifications: w.ctx.notifications,
+    });
+    await settle();
+    expect(JSON.stringify(await inbox(w.owner()))).toContain("skill.repeat");
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+  });
+
+  it("C21 a reminder of a hidden note carries none of its text", async () => {
+    await w.index();
+    const file = w.ctx.db.prepare("SELECT id FROM files WHERE path LIKE ?").get("%nota.md") as { id: number };
+    both();
+    w.ctx.notifications.add({
+      kind: "reminder",
+      tone: "warn",
+      title: "Atrasada: ZZSEGREDO",
+      messageKey: "reminder.overdue",
+      messageParams: { text: "ZZSEGREDO" },
+      href: `/brain?sel=${file.id}`,
+      dedupeKey: "reminder:overdue:x",
+    });
+    await settle();
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+  });
+
+  it("C22 the alert of a routine of a hidden folder names neither it nor its summary", async () => {
+    w.ctx.routines.save({
+      id: "zzrotina",
+      name: "ZZSEGREDO rotina",
+      prompt: "oi",
+      workingDir: closed,
+      enabled: false,
+      kind: "cron",
+      schedule: "0 3 * * *",
+    } as never);
+    both();
+    w.ctx.events.emit("routine.alert", {
+      routineId: "zzrotina",
+      runId: null,
+      summary: "ZZSEGREDO resumo",
+      reason: "budget",
+      spentUsd: 2,
+      budgetUsd: 1,
+    });
+    await settle();
+    expect(JSON.stringify(await inbox(w.owner()))).toContain("ZZSEGREDO rotina");
+    expect(await toldOthers()).not.toContain("ZZSEGREDO");
+    expect(await toldOthers()).not.toContain("zzrotina");
+  });
+
+  it("C25 a finding that quotes a hidden run is not triaged", async () => {
+    const hiddenId = await failIn(closed);
+    const seenId = await failIn(w.home);
+    both();
+    w.update((s) => (s.sentinels.triage = { ...s.sentinels.triage, enabled: true, dailyBudgetUsd: 1 }));
+    const triage = (runId: string) =>
+      triageSentinel(
+        {
+          db: w.ctx.db,
+          bus: w.ctx.events,
+          getSettings: () => w.ctx.settings(),
+          runs: w.ctx.execution as never,
+          notifications: w.ctx.notifications,
+          cwd: w.home,
+        },
+        {
+          sentinel: "repeatedFailure",
+          messageParams: { runId },
+          title: "t",
+          body: "b",
+          severity: "warn",
+          triage: true,
+        },
+      );
+    const before = runCount();
+    expect(await triage(hiddenId)).toMatchObject({ skipped: "disabled", runId: null });
+    expect(runCount()).toBe(before);
+    expect((await triage(seenId)).skipped).not.toBe("disabled");
+  });
+
+  it("C23 mordomo mcp reads no count of an index pass while a folder is hidden from agents", async () => {
+    access("hide", "read");
+    w.ctx.notifications.add({ kind: "index", title: "Index finished", body: "26 scanned", read: true });
+    expect((await inbox(mcp())).items[0]).toMatchObject({ title: "Index finished", body: null });
+  });
+
+  it("C24 a replayed conversation that is gone says no title, and no hidden lastRunId", async () => {
+    const runId = await failIn(closed);
+    const sessionId = w.ctx.runs.get(runId)!.sessionId!;
+    w.ctx.db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+    const pass = await ticket(w, deviceHeaders, { target: "events" });
+    const said = await stream(
+      w,
+      `/api/events?ticket=${pass}&since=0`,
+      /"session\.updated"[^\n]*\n\n/,
+      async () => {
+        w.ctx.events.emit("session.updated", { sessionId, lastRunId: runId, turns: 1, costUsd: 0 });
+      },
+    );
+    expect(said).toContain("session.created");
+    expect(said).not.toContain("ZZSEGREDO");
+    expect(said).not.toContain(runId);
+  });
+});
+
 /** A run whose folder a device may read and whose input is a file hidden from it. */
 async function hiddenByInput(): Promise<string> {
   const started = w.ctx.execution.startSkill({
@@ -267,6 +401,8 @@ describe("S3 actions", () => {
     } as never);
     await w.ctx.execution.wait(visible.runId!);
     expect((await act(visible.runId!, "retry", deviceHeaders)).status).toBe(200);
+    const parent = held(w.home);
+    expect((await act(parent.id, "children", deviceHeaders)).status).toBeLessThan(300);
   });
 });
 

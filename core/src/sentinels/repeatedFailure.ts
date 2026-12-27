@@ -59,7 +59,7 @@ export interface RepeatedFailureOptions {
  * row, not forty.
  */
 export function repeatedFailureAlert(
-  trigger: Pick<FailureRun, "skillSlug" | "promptSummary">,
+  trigger: Pick<FailureRun, "skillSlug" | "promptSummary"> & { id?: string },
   windowFailures: readonly FailureRun[],
   opts: RepeatedFailureOptions = {},
 ): SentinelFiredPayload | null {
@@ -70,7 +70,8 @@ export function repeatedFailureAlert(
   const label = failureLabel(trigger);
   return {
     sentinel: "repeatedFailure",
-    messageParams: { label, count: matching.length },
+    // `runId` names the run whose text the row quotes: who may not see the run is told nothing of it.
+    messageParams: { label, count: matching.length, ...(trigger.id ? { runId: trigger.id } : {}) },
     title: `${label} failed ${matching.length} times`,
     body: `The same work failed ${matching.length} times in the last 24 hours. The last attempt was ${label}.`,
     severity: "warn",
