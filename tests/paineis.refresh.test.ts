@@ -526,6 +526,8 @@ describe("C13 the context of an area", () => {
         baseVersion: created.body.version,
       });
       expect(put.status, JSON.stringify(put.body)).toBe(200);
+      // "today" is the fixture's day, not the machine's: the tasks are due on it
+      vi.useFakeTimers({ toFake: ["Date"], now: NOW });
       const snap = (await world.refresh("contexto-projeto-x")).body.snapshot;
       const pathsOf = (id: string): string[] =>
         snap.widgets.find((x: Json) => x.id === id).data.items.map((i: Json) => i.path ?? i.sourcePath);

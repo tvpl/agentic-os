@@ -188,31 +188,37 @@ test("C76 the moldura: Revisão semanal the .btn.sm right after Faxina with no R
   // N = 0: right after Faxina (G17)
   await expect(buttons.filter({ hasText: "Revisão semanal" })).toHaveCount(1);
   let order = await rowOrder(page);
-  expect(order.slice(0, 4)).toEqual([
+  expect(order.slice(0, 7)).toEqual([
     "Atualizar índice",
     "Modo apresentação (p)",
     "Faxina",
+    "Perguntar",
+    "Entidades",
+    "Resumos",
     "Revisão semanal",
   ]);
-  expect(order.slice(4).every((x) => x === "chip")).toBe(true);
+  expect(order.slice(7).every((x) => x === "chip")).toBe(true);
 
   // N > 0: right after Revisões (N)
   const total = await makeDue(page, "c76");
   await page.reload();
-  await expect(buttons).toHaveCount(5);
+  await expect(buttons).toHaveCount(8);
   order = await rowOrder(page);
-  expect(order.slice(0, 5)).toEqual([
+  expect(order.slice(0, 8)).toEqual([
     "Atualizar índice",
     "Modo apresentação (p)",
     "Faxina",
+    "Perguntar",
+    "Entidades",
+    "Resumos",
     `Revisões (${total})`,
     "Revisão semanal",
   ]);
-  expect(order.slice(5).every((x) => x === "chip")).toBe(true);
-  const weekly = buttons.nth(4);
+  expect(order.slice(8).every((x) => x === "chip")).toBe(true);
+  const weekly = buttons.nth(7);
   await expect(weekly).toHaveAccessibleName("Revisão semanal");
   await expect(weekly.locator("svg.lucide-calendar-check")).toHaveCount(1);
-  const boxes = await Promise.all([3, 4].map((i) => buttons.nth(i).boundingBox()));
+  const boxes = await Promise.all([6, 7].map((i) => buttons.nth(i).boundingBox()));
   expect(boxes[0]!.x).toBeLessThan(boxes[1]!.x);
   await weekly.click();
   await expect(page).toHaveURL(/#\/brain\/weekly/);

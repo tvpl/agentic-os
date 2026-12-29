@@ -128,26 +128,29 @@ test("C70 the moldura: Revisões (N) the fourth .btn.sm of the graph's row after
   const row = page.locator(".brain-topbar-actions");
   const buttons = row.locator("button.btn.sm");
   // cerebro-rituais G17: "Revisão semanal" follows "Revisões (N)"
-  await expect(buttons).toHaveCount(5);
+  await expect(buttons).toHaveCount(8);
   await expect(buttons.nth(2)).toHaveAccessibleName("Faxina");
-  await expect(buttons.nth(3)).toHaveAccessibleName(`Revisões (${total})`);
-  await expect(buttons.nth(4)).toHaveAccessibleName("Revisão semanal");
+  await expect(buttons.nth(6)).toHaveAccessibleName(`Revisões (${total})`);
+  await expect(buttons.nth(7)).toHaveAccessibleName("Revisão semanal");
   const order = await row.evaluate((el) =>
     [...el.querySelectorAll("button")].map((b) =>
       b.classList.contains("os-chip") ? "chip" : (b.getAttribute("aria-label") ?? b.textContent!.trim()),
     ),
   );
-  expect(order.slice(0, 5)).toEqual([
+  expect(order.slice(0, 8)).toEqual([
     "Atualizar índice",
     "Modo apresentação (p)",
     "Faxina",
+    "Perguntar",
+    "Entidades",
+    "Resumos",
     `Revisões (${total})`,
     "Revisão semanal",
   ]);
-  expect(order.slice(5).every((x) => x === "chip")).toBe(true);
+  expect(order.slice(8).every((x) => x === "chip")).toBe(true);
   const boxes = await Promise.all([2, 3].map((i) => buttons.nth(i).boundingBox()));
   expect(boxes[0]!.x).toBeLessThan(boxes[1]!.x);
-  await buttons.nth(3).click();
+  await buttons.nth(6).click();
   await expect(screenOf(page).locator("h1")).toHaveText("Revisões");
   await expect(page).toHaveURL(/#\/brain\/reviews/);
 

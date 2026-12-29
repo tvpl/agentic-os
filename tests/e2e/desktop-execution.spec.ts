@@ -97,6 +97,8 @@ test("a skill with required inputs asks in a lâmina, then runs; the form leaves
 test("a write-mode skill waits in the approvals lâmina; approving projects its trace", async ({ page }) => {
   await openShell(page);
   await page.keyboard.press("ControlOrMeta+j");
+  // Past the deck's first seats since the brain's skills came: found by typing.
+  await page.locator(".skill-deck").getByRole("searchbox").fill("gauntlet");
   await page.locator('.skill-deck .deck-skill[title^="/gauntlet-loop"]').click();
   const approvals = lamina(page, "approvals");
   await expect(approvals).toBeVisible();
