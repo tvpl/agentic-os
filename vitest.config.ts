@@ -15,11 +15,26 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/**/*.test.ts", "core/src/**/*.test.ts"],
-    exclude: ["tests/e2e/**"],
     // Every event the bus announces in a test file is checked against its schema (AC 28 of contratos-rest).
     setupFiles: ["tests/helpers/eventGuard.ts"],
     testTimeout: 30_000,
     pool: "forks",
+    // memory.worker times the service's writes against an index pass (C32): it runs alone, after the rest, so what it
+    // measures is the pass and not the other test files of a small machine.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "suite",
+          include: ["tests/**/*.test.ts", "core/src/**/*.test.ts"],
+          exclude: ["tests/e2e/**", "tests/memory.worker.test.ts"],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: { name: "timing", include: ["tests/memory.worker.test.ts"], sequence: { groupOrder: 1 } },
+      },
+    ],
   },
 });

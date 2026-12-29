@@ -9,5 +9,6 @@ export default defineConfig({
     root: new URL("../../..", import.meta.url).pathname,
     include: ["tests/fixtures/event-guard/*.fixture.ts"],
     exclude: [],
+    projects: undefined,
   },
 });
