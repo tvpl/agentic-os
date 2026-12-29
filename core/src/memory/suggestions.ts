@@ -125,13 +125,13 @@ export function suggestionKnown(entities: readonly Entity[], corrections: readon
 // ---- the check of entities.json (door 9) ------------------------------------------------------------------------------
 
 const FileSchema = z.object({
-  v: z.literal(1, { errorMap: () => ({ message: "v must be 1" }) }),
+  v: z.literal(1, { error: "v must be 1" }),
   suggestions: z.array(z.unknown()).max(SUGGESTIONS_MAX, `at most ${SUGGESTIONS_MAX} suggestions`),
 });
 
 const SuggestionSchema = z.object({
   kind: z.enum(["perfil", "projeto", "termo"], {
-    errorMap: () => ({ message: "kind is perfil, projeto or termo" }),
+    error: "kind is perfil, projeto or termo",
   }),
   name: z.string().min(2, "a name has 2 to 80 characters").max(80, "a name has 2 to 80 characters"),
   aliases: z.array(z.string().min(1).max(80)).max(5, "at most 5 aliases").optional(),

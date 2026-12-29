@@ -273,7 +273,7 @@ describe("C32 the internal papers have a folder of their own", () => {
 });
 
 describe("C33 the installer does not carry the documents", () => {
-    it("C33 scripts/package.mjs never name the docs folder as something to copy", () => {
+  it("C33 scripts/package.mjs never name the docs folder as something to copy", () => {
     for (const file of ["scripts/package.mjs"]) {
       const sf = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
       const named: string[] = [];

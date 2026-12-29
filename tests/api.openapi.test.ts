@@ -14,12 +14,7 @@ import {
   routeKey,
   type RouteDefinition,
 } from "@mordomo/contracts";
-import {
-  findUnexpressible,
-  openApiDocument,
-  toDialect2020,
-  type OpenApiDocument,
-} from "../apps/api/src/openapi.js";
+import { findUnexpressible, openApiDocument, type OpenApiDocument } from "../apps/api/src/openapi.js";
 import { buildWorld, runScenarios, type Result, type World } from "./helpers/contractWorld.js";
 import { CEREBRO_V2_ROUTES } from "./helpers/routeScopes.js";
 
@@ -131,7 +126,7 @@ describe("S3 the document", () => {
       }
       // Query parameters are the keys of the entry's query (the credential in the URL is `security`, not a parameter).
       const queryShape = entry.query
-        ? ((entry.query as z.AnyZodObject).shape as Record<string, z.ZodTypeAny>)
+        ? ((entry.query as z.AnyZodObject).shape as Record<string, z.ZodType>)
         : {};
       const expected = Object.keys(queryShape).filter(
         (name) => !((name === "token" && entry.queryToken) || (name === "ticket" && entry.ticket)),
@@ -237,32 +232,28 @@ describe("S3 the document", () => {
   it("C15 a key the server always sends is required in the document, a default or not", () => {
     // The document describes what a response carries (the output type): a key with `.default()` or `.catch()` is
     // always there, so a client generated from the document must not read it as optional. Only `.optional()` is optional.
-    const inner = (schema: z.ZodTypeAny): z.ZodTypeAny => {
-      const def = schema._def as { typeName: string; schema?: z.ZodTypeAny };
-      return def.typeName === "ZodEffects" ? inner(def.schema!) : schema;
-    };
-    const optional = (schema: z.ZodTypeAny): boolean => {
-      const def = schema._def as { typeName: string; innerType?: z.ZodTypeAny; schema?: z.ZodTypeAny };
-      if (def.typeName === "ZodOptional") return true;
-      if (def.typeName === "ZodDefault" || def.typeName === "ZodCatch") return optional(def.innerType!);
-      if (def.typeName === "ZodEffects") return optional(def.schema!);
+    type Def = { type: string; innerType?: z.ZodType };
+    const def = (schema: z.ZodType): Def => schema._zod.def as unknown as Def;
+    const optional = (schema: z.ZodType): boolean => {
+      const d = def(schema);
+      if (d.type === "optional") return true;
+      if (d.type === "default" || d.type === "prefault" || d.type === "catch") return optional(d.innerType!);
       return false;
     };
     const named = doc.components.schemas as Record<string, { required?: string[] }>;
     let objects = 0;
     let defaulted = 0;
     for (const [name, schema] of Object.entries(NAMED_SCHEMAS)) {
-      const object = inner(schema);
-      if ((object._def as { typeName: string }).typeName !== "ZodObject") continue;
-      const shape = (object as z.AnyZodObject).shape as Record<string, z.ZodTypeAny>;
+      if (def(schema).type !== "object") continue;
+      const shape = (schema as z.ZodObject).shape as Record<string, z.ZodType>;
       const expected = Object.entries(shape)
         .filter(([, child]) => !optional(child))
         .map(([key]) => key)
         .sort();
       expect([...(named[name]!.required ?? [])].sort(), name).toEqual(expected);
       objects += 1;
-      defaulted += Object.values(shape).filter(
-        (child) => (child._def as { typeName: string }).typeName === "ZodDefault",
+      defaulted += Object.values(shape).filter((child) =>
+        ["default", "prefault"].includes(def(child).type),
       ).length;
     }
     expect(objects).toBeGreaterThanOrEqual(15);
@@ -395,7 +386,7 @@ describe("S3 the document", () => {
   });
 
   describe("C54 what the document cannot say stops the build; what it says another way is said in 2020-12", () => {
-    const tableOf = (response: z.ZodTypeAny) => ({
+    const tableOf = (response: z.ZodType) => ({
       "zz.probe": route({
         method: "GET",
         path: "/api/zz-probe",
@@ -414,16 +405,15 @@ describe("S3 the document", () => {
       expect(findUnexpressible(z.set(z.string()))).toBe("ZodSet");
       expect(findUnexpressible(z.object({ m: z.map(z.string(), z.string()) }))).toBe("ZodMap");
       expect(findUnexpressible(z.promise(z.string()))).toBe("ZodPromise");
-      expect(findUnexpressible(z.function())).toBe("ZodFunction");
       expect(findUnexpressible(z.string().pipe(z.set(z.string())))).toBe("ZodSet");
       // Each type the converter has no JSON Schema for, and each place a walk must look into to find one.
       expect(findUnexpressible(z.symbol())).toBe("ZodSymbol");
       expect(findUnexpressible(z.void())).toBe("ZodVoid");
       expect(findUnexpressible(z.never())).toBe("ZodNever");
       expect(findUnexpressible(z.nan())).toBe("ZodNaN");
-      const inside: Array<[string, z.ZodTypeAny]> = [
+      const inside: Array<[string, z.ZodType]> = [
         ["a refinement", z.symbol().refine(() => true)],
-        ["the values of a record", z.record(z.symbol())],
+        ["the values of a record", z.record(z.string(), z.symbol())],
         ["the keys of a record", z.record(z.symbol(), z.string())],
         ["the left of an intersection", z.intersection(z.symbol(), z.object({}))],
         ["the right of an intersection", z.intersection(z.object({}), z.symbol())],
@@ -467,7 +457,7 @@ describe("S3 the document", () => {
         minItems: 2,
         maxItems: 2,
       });
-      expect(schema.properties.pair).not.toHaveProperty("items");
+      expect(schema.properties.pair!.items).toBe(false);
       expect(schema.properties.more).toMatchObject({
         prefixItems: [{ type: "string" }],
         items: { type: "number" },
@@ -480,20 +470,6 @@ describe("S3 the document", () => {
       expect(validate({ pair: ["a", 1], more: ["a", 2, 3], items: ["x"] })).toBe(true);
       expect(validate({ pair: ["a", "b"], more: ["a"], items: [] })).toBe(false);
       await expect(SwaggerParser.validate(structuredClone(document) as never)).resolves.toBeDefined();
-    });
-
-    it("leaves the data a schema carries alone", () => {
-      expect(
-        toDialect2020({ default: { items: [1] }, enum: [{ items: [2] }], const: { items: [3] } }),
-      ).toEqual({
-        default: { items: [1] },
-        enum: [{ items: [2] }],
-        const: { items: [3] },
-      });
-      expect(toDialect2020({ items: [{ type: "string" }], additionalItems: { type: "number" } })).toEqual({
-        prefixItems: [{ type: "string" }],
-        items: { type: "number" },
-      });
     });
   });
 

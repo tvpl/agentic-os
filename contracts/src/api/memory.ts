@@ -56,7 +56,7 @@ const FileRowSchema = z.object({
   title: z.string().nullable(),
   tags: z.array(z.string()),
   /** Dataview-style `key:: value` inline fields (markdown only): the keys are the user's. */
-  fields: z.record(z.string()),
+  fields: z.record(z.string(), z.string()),
 });
 
 const SearchHitSchema = FileRowSchema.extend({
@@ -246,7 +246,7 @@ const GraphNodeSchema = z.object({
   mtime: z.number(),
   title: z.string().nullable(),
   tags: z.array(z.string()),
-  fields: z.record(z.string()).optional(),
+  fields: z.record(z.string(), z.string()).optional(),
 });
 
 const GraphDataSchema = z.object({
@@ -561,8 +561,8 @@ export const ProposalSummarySchema = z.object({
 /** A proposal with what it holds (`payload`: the file's `v`, `summary` and `ops`, the fact, the note) and its result. */
 export const ProposalSchema = ProposalSummarySchema.extend({
   decidedAt: z.number().nullable(),
-  payload: z.record(z.unknown()),
-  result: z.record(z.unknown()).nullable(),
+  payload: z.record(z.string(), z.unknown()),
+  result: z.record(z.string(), z.unknown()).nullable(),
 });
 
 /** One operation of a proposal as the owner reviews it: its trust and whether it can be applied (AC 55, 56, 60). */
@@ -981,7 +981,7 @@ export type AskMode = (typeof ASK_MODES)[number];
 const AskFileCitationSchema = z.object({
   path: z.string().min(1, "citation.path is required").max(4096),
   section: z
-    .string({ required_error: "citation.section is required" })
+    .string({ error: (i) => (i.input === undefined ? "citation.section is required" : undefined) })
     .min(1, "citation.section is required")
     .max(200),
 });
@@ -998,7 +998,7 @@ const AskFileItemSchema = z.object({
  * is: an unknown key is dropped. The host refuses the whole answer when any rule fails (`checkAskAnswer`).
  */
 export const AskAnswerFileSchema = z.object({
-  v: z.literal(1, { errorMap: () => ({ message: "v must be 1" }) }),
+  v: z.literal(1, { error: "v must be 1" }),
   paragraphs: z
     .array(
       z.object({
@@ -1024,7 +1024,7 @@ export const AskAnswerFileSchema = z.object({
   provocation: z
     .object({
       kind: z.enum(PROVOCATION_KINDS, {
-        errorMap: () => ({ message: "provocation.kind is contradiz, complica or falta" }),
+        error: "provocation.kind is contradiz, complica or falta",
       }),
       text: z
         .string()
@@ -1603,7 +1603,9 @@ export const memoryRoutes = {
     body: z.object({
       path: z.string().min(1),
       baseVersion: NoteVersionSchema,
-      set: z.record(z.union([z.string().max(4000), z.array(z.string().max(4000)).max(1000)])).optional(),
+      set: z
+        .record(z.string(), z.union([z.string().max(4000), z.array(z.string().max(4000)).max(1000)]))
+        .optional(),
       remove: z.array(z.string().max(200)).max(1000).optional(),
     }),
     responses: { 200: NoteWrittenSchema.extend({ properties: z.array(PropertySchema) }) },

@@ -75,8 +75,6 @@ describe("S6 dependencies and tolerance", () => {
 
   it("C37 the new dependencies are pinned exactly", () => {
     const exact = /^\d+\.\d+\.\d+$/;
-    const api = read("apps/api/package.json").dependencies!;
-    expect(api["zod-to-json-schema"]).toMatch(exact);
     const root = read("package.json").devDependencies!;
     for (const name of ["@apidevtools/swagger-parser", "ajv", "ajv-formats"])
       expect(root[name], name).toMatch(exact);
@@ -304,7 +302,8 @@ describe("S2 each branch of wireSchema", () => {
 
     // A real refinement (a `ZodEffects` of type `refinement`, not a `.min`): it keeps refusing, and its inner default is mandatory.
     const refined = withA().refine((v) => v.a !== "bad", "bad value");
-    expect((refined._def as { effect: { type: string } }).effect.type).toBe("refinement");
+    // in zod 4 a refinement is a check on the schema itself, which the wire form keeps
+    expect(refined._zod.def.checks).toHaveLength(1);
     expect(refined.safeParse({}).success).toBe(true);
     expect(wireOk(refined, {})).toBe(false);
     expect(wireOk(refined, { a: "bad" })).toBe(false);
@@ -329,7 +328,7 @@ describe("S2 each branch of wireSchema", () => {
     expect(wireOk(lazy, { a: "" })).toBe(true);
     // And one that reaches itself: the child is the wire form too.
     type Node = { v: string; next?: Node };
-    const node: z.ZodType<Node, z.ZodTypeDef, unknown> = z.object({
+    const node: z.ZodType<Node, unknown> = z.object({
       v: z.string().default(""),
       next: z.lazy(() => node).optional(),
     });
@@ -353,17 +352,14 @@ describe("S2 each branch of wireSchema", () => {
     expect(wireOk(pipe, { a: "", b: 1 })).toBe(true);
 
     // The loud failure: a type with no rebuild is an error, not a schema left as it was.
-    const odd = z.string();
-    (odd._def as { typeName: string }).typeName = "ZodSomethingNew";
-    expect(() => wireSchema(odd)).toThrow(/ZodSomethingNew has no output-type rebuild/);
-    expect(() => wireSchema(z.object({ inside: z.array(odd) }))).toThrow(/ZodSomethingNew/);
-    expect(() => wireSchema(z.promise(z.string()))).toThrow(/ZodPromise/);
-    expect(() => wireSchema(z.function())).toThrow(/ZodFunction/);
+    const odd = z.string().clone();
+    (odd._zod.def as { type: string }).type = "somethingNew";
+    expect(() => wireSchema(odd)).toThrow(/somethingNew has no output-type rebuild/);
+    expect(() => wireSchema(z.object({ inside: z.array(odd) }))).toThrow(/somethingNew/);
+    expect(() => wireSchema(z.promise(z.string()))).toThrow(/promise/);
     // The nodes that no schema of the contract uses stop the build too, at any depth: a rebuild for one is a decision.
-    expect(() => wireSchema(z.string().readonly())).toThrow(/ZodReadonly/);
-    expect(() => wireSchema(z.string().brand<"id">())).toThrow(/ZodBranded/);
-    expect(() => wireSchema(z.nativeEnum({ A: "a" } as const))).toThrow(/ZodNativeEnum/);
-    expect(() => wireSchema(z.object({ inside: z.array(z.string().readonly()) }))).toThrow(/ZodReadonly/);
+    expect(() => wireSchema(z.string().readonly())).toThrow(/readonly/);
+    expect(() => wireSchema(z.object({ inside: z.array(z.string().readonly()) }))).toThrow(/readonly/);
     expect(() => wireSchema(z.object({ a: z.string() }).catchall(z.string().default("x")))).toThrow(
       /catchall/,
     );

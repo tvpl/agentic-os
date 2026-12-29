@@ -29,12 +29,12 @@ export type ItemFields = z.infer<typeof ItemFieldsSchema>;
 export const ToolMappingSchema = z.object({
   name: z.string().min(1),
   /** Tool arguments; string values may use {today}, {todayStart}, {todayEnd}, {tomorrow}, {tz}. */
-  args: z.record(z.unknown()).default({}),
+  args: z.record(z.string(), z.unknown()).prefault({}),
   /** How to read the tool's text content: JSON (default), one item per line, or "Key: value" blocks. */
   parse: z.enum(["json", "lines", "blocks"]).default("json"),
   /** Dot path to the items array inside the JSON (empty = the root). Supports `a.b[*].c` and `a[0]`. */
   path: z.string().default(""),
-  fields: ItemFieldsSchema.default({}),
+  fields: ItemFieldsSchema.prefault({}),
 });
 export type ToolMapping = z.infer<typeof ToolMappingSchema>;
 
@@ -55,7 +55,7 @@ export const DataMappingSchema = z.object({
   /** API: URL to GET; `$ENV_NAME` tokens are substituted at request time. Null until the user provides one. */
   url: z.string().nullable().default(null),
   /** API: extra request headers; values may use `$ENV_NAME` tokens. */
-  headers: z.record(z.string()).default({}),
+  headers: z.record(z.string(), z.string()).prefault({}),
   tools: z
     .object({
       list: ToolMappingSchema.optional(),
@@ -65,13 +65,13 @@ export const DataMappingSchema = z.object({
       summary: z
         .object({
           name: z.string().optional(),
-          args: z.record(z.unknown()).default({}),
+          args: z.record(z.string(), z.unknown()).prefault({}),
           path: z.string().default(""),
           keys: z.array(z.string()).optional(),
         })
         .optional(),
     })
-    .default({}),
+    .prefault({}),
   /** Human setup hints shown when data is not configured (install command, docs). */
   install: z.string().nullable().default(null),
   setup: z.array(z.string()).default([]),
@@ -120,7 +120,7 @@ export const ConnectorDataSchema = z.object({
   syncedAt: z.number().nullable(),
   message: z.string().optional(),
   items: z.array(ConnectorItemSchema),
-  summary: z.record(z.number()).optional(),
+  summary: z.record(z.string(), z.number()).optional(),
   /** Copyable setup checklist (install, env var names, allowlist step). */
   setup: z.array(z.string()).optional(),
   /** Tool names the server advertised (probe/test only; never secrets). */

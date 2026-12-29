@@ -17,6 +17,7 @@ import { ASK_MODES, AskScopeSchema } from "./api/memory.js";
  * default composition; providers, folders and identity survive untouched.
  */
 const WindowLayoutSchema = z.record(
+  z.string(),
   z.object({
     x: z.number().int().min(-8000).max(16000),
     y: z.number().int().min(0).max(16000),
@@ -32,7 +33,7 @@ const WindowLayoutSchema = z.record(
      * Opaque to the core: the widget that owns the id defines the shape,
      * so the record must survive a settings round-trip untouched.
      */
-    config: z.record(z.unknown()).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
     /**
      * Tabbed into another window's frame: the host's id. The window keeps
      * its own config; the desktop draws it inside the host's frame and drops
@@ -120,22 +121,23 @@ export const UiPreferencesSchema = z.object({
    * may be negative because a window may hang off the left edge; the frontend
    * clamps everything back into view on a smaller viewport.
    */
-  dashboardLayout: SafeWindowLayoutSchema.default({}),
+  dashboardLayout: SafeWindowLayoutSchema.prefault({}),
   /** Named desktop spaces, each remembering its arrangement; `dashboardLayout` is the active one's. */
   spaces: z
     .record(
+      z.string(),
       z.object({
         name: z.string().min(1).max(40),
-        layout: SafeWindowLayoutSchema.default({}),
+        layout: SafeWindowLayoutSchema.prefault({}),
       }),
     )
-    .default({}),
+    .prefault({}),
   /** Id of the space `dashboardLayout` currently belongs to. */
   activeSpace: z.string().min(1).max(60).default("work"),
   /** The pod arcs: editable, persisted, one HUD for every space. */
   hud: SafeHudSchema.default(DEFAULT_HUD),
   /** Second Brain view preferences; the shape is owned by the frontend (`brain/engine/world.ts`). */
-  brain: BrainSettingsSchema.extend({ ask: BrainAskSchema.optional().catch(undefined) }).default({}),
+  brain: BrainSettingsSchema.extend({ ask: BrainAskSchema.optional().catch(undefined) }).prefault({}),
   /**
    * The active work context of this machine (.specs/features/cerebro-contextos, door 5): one for the frame, the Núcleo
    * and the CLI; `null` is "the whole brain". Deleting the context it names sets it back to `null`.
@@ -148,9 +150,9 @@ export const UiPreferencesSchema = z.object({
   dashboards: z
     .object({
       lastViewed: z
-        .record(z.number().int().min(0))
+        .record(z.string(), z.number().int().min(0))
         .refine((r) => Object.keys(r).length <= DASHBOARDS_LAST_VIEWED_MAX, "at most 200 entries")
-        .default({}),
+        .prefault({}),
     })
     .default({ lastViewed: {} })
     .catch({ lastViewed: {} }),

@@ -57,8 +57,8 @@ export const streamRoutes = {
         }),
         servers: z.array(z.object({ url: z.string(), description: z.string() })),
         /** The operations by path: their own shape is the OpenAPI specification's. */
-        paths: z.record(z.record(z.unknown())),
-        components: z.record(z.unknown()),
+        paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+        components: z.record(z.string(), z.unknown()),
       }),
     },
   }),

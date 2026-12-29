@@ -367,8 +367,16 @@ describe("C102 no event is added", () => {
           .matchAll(/"([a-z.]+)"/g),
       ].map((m) => m[1]);
     expect([...OS_EVENT_TYPES]).toEqual(names(git(["show", `${BASE}:contracts/src/eventRegistry.ts`])));
-    expect(read("contracts/src/eventSchemas.ts")).toBe(
-      git(["show", `${BASE}:contracts/src/eventSchemas.ts`]),
+    // The one change since: zod 4 wants a record's key schema and names its object type otherwise. What the schemas
+    // say is held by docs/events.md above, generated from them.
+    const squash = (source: string) => source.replace(/\s+/g, "");
+    const forZod4 = (source: string) =>
+      squash(source)
+        .replaceAll("z.record(z.union", "z.record(z.string(),z.union")
+        .replaceAll("z.AnyZodObject", "z.ZodObject")
+        .replaceAll("schema.shape.typeas", "schema.shape.typeasunknownas");
+    expect(squash(read("contracts/src/eventSchemas.ts")).replace(/,(?=[)\]}])/g, "")).toBe(
+      forZod4(git(["show", `${BASE}:contracts/src/eventSchemas.ts`])).replace(/,(?=[)\]}])/g, ""),
     );
     expect(Object.keys(EVENT_SCHEMAS).sort()).toEqual([...OS_EVENT_TYPES].sort());
   });

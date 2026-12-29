@@ -15,123 +15,120 @@
  *
  * A node whose children it does not know how to rebuild is an error, not a pass-through: a schema left as it was would
  * keep a `.default()` underneath that the rest of the contract believes is gone. The nodes no schema of the
- * contract uses (`readonly`, `brand`, `nativeEnum`, an object with a `catchall`) are in that case on purpose: they stop
+ * contract uses (`readonly`, a promise, an object with a `catchall`) are in that case on purpose: they stop
  * the build with the type's name, so a schema that starts using one is a rebuild to write and a test for it, not a
  * rule that silently goes wrong.
  */
 import { z } from "zod";
 
-const memo = new WeakMap<z.ZodTypeAny, z.ZodTypeAny>();
+const memo = new WeakMap<z.ZodType, z.ZodType>();
 
-type Def = Record<string, unknown> & { typeName?: string; description?: string };
+type Def = Record<string, unknown> & { type: string };
 
-/** `schema` with `def` instead of its own definition (same class, same methods). */
-function rebuild(schema: z.ZodTypeAny, def: Def): z.ZodTypeAny {
-  const Ctor = schema.constructor as new (def: Def) => z.ZodTypeAny;
-  return new Ctor(def);
+export const defOf = (schema: z.ZodType): Def => schema._zod.def as unknown as Def;
+
+/** The description and other metadata live in a registry, keyed by instance: a rebuilt schema takes its source's. */
+function keepMeta(from: z.ZodType, to: z.ZodType): z.ZodType {
+  const meta = z.globalRegistry.get(from);
+  if (meta) z.globalRegistry.add(to, meta);
+  return to;
 }
 
-function build(schema: z.ZodTypeAny): z.ZodTypeAny {
-  const def = schema._def as Def;
+/** `schema` with `def` instead of its own definition (same class, same methods, same checks). */
+function rebuild(schema: z.ZodType, def: Def): z.ZodType {
+  return keepMeta(schema, schema.clone(def as never));
+}
+
+/**
+ * `inner`, carrying what was said on the wrapper taken off it: its refinements, and its description when `inner` has
+ * none of its own.
+ */
+function unwrapped(schema: z.ZodType, bare: z.ZodType): z.ZodType {
+  const checks = defOf(schema).checks as Parameters<z.ZodType["check"]> | undefined;
+  const inner = checks?.length ? keepMeta(bare, bare.check(...checks)) : bare;
+  return schema.description && !inner.description ? inner.describe(schema.description) : inner;
+}
+
+function build(schema: z.ZodType): z.ZodType {
+  const def = defOf(schema);
   const wire = wireSchema;
-  switch (def.typeName) {
-    case z.ZodFirstPartyTypeKind.ZodDefault:
-    case z.ZodFirstPartyTypeKind.ZodCatch: {
-      const inner = wire(def.innerType as z.ZodTypeAny);
-      return def.description && !inner.description ? inner.describe(def.description) : inner;
+  const child = (key: string): z.ZodType => wire(def[key] as z.ZodType);
+  switch (def.type) {
+    case "default":
+    case "prefault":
+    case "catch":
+      return unwrapped(schema, child("innerType"));
+    case "pipe": {
+      // `a.pipe(b)` and `preprocess(f, b)` send `b`'s output; `a.transform(f)` sends what `a` describes, normalised.
+      const out = def.out as z.ZodType;
+      return unwrapped(schema, defOf(out).type === "transform" ? child("in") : wire(out));
     }
-    case z.ZodFirstPartyTypeKind.ZodEffects: {
-      const inner = wire(def.schema as z.ZodTypeAny);
-      const effect = def.effect as { type: string };
-      if (effect.type === "refinement") return rebuild(schema, { ...def, schema: inner });
-      return def.description && !inner.description ? inner.describe(def.description) : inner;
-    }
-    case z.ZodFirstPartyTypeKind.ZodObject: {
-      const shape = (def.shape as () => Record<string, z.ZodTypeAny>)();
+    case "object": {
+      const shape = def.shape as Record<string, z.ZodType>;
       const mapped = Object.fromEntries(Object.entries(shape).map(([key, value]) => [key, wire(value)]));
-      // The catch-all of an object is `never` (no other key) unless `.catchall(x)` made it a schema, which is a node
-      // this does not rebuild: no schema of the contract has one, and the day one does it is a decision, not a default.
-      const catchall = def.catchall as z.ZodTypeAny | undefined;
-      if (catchall && (catchall._def as Def).typeName !== z.ZodFirstPartyTypeKind.ZodNever)
+      // `never` (strict) and `unknown` (passthrough) say what happens to other keys; any other catch-all is a schema,
+      // which this does not rebuild: no schema of the contract has one.
+      const catchall = def.catchall as z.ZodType | undefined;
+      if (catchall && !["never", "unknown"].includes(defOf(catchall).type))
         throw new Error("wireSchema: an object with a catchall schema has no output-type rebuild");
-      return rebuild(schema, { ...def, shape: () => mapped });
+      return rebuild(schema, { ...def, shape: mapped });
     }
-    case z.ZodFirstPartyTypeKind.ZodArray:
-      return rebuild(schema, { ...def, type: wire(def.type as z.ZodTypeAny) });
-    case z.ZodFirstPartyTypeKind.ZodOptional:
-    case z.ZodFirstPartyTypeKind.ZodNullable:
-      return rebuild(schema, { ...def, innerType: wire(def.innerType as z.ZodTypeAny) });
-    case z.ZodFirstPartyTypeKind.ZodRecord:
-      return rebuild(schema, { ...def, valueType: wire(def.valueType as z.ZodTypeAny) });
-    case z.ZodFirstPartyTypeKind.ZodUnion:
-      return rebuild(schema, { ...def, options: (def.options as z.ZodTypeAny[]).map(wire) });
-    case z.ZodFirstPartyTypeKind.ZodDiscriminatedUnion: {
-      const options = (def.options as z.ZodTypeAny[]).map(wire);
-      const bySource = new Map((def.options as z.ZodTypeAny[]).map((option, i) => [option, options[i]!]));
-      const optionsMap = new Map(
-        [...(def.optionsMap as Map<unknown, z.ZodTypeAny>)].map(([value, option]) => [
-          value,
-          bySource.get(option)!,
-        ]),
-      );
-      return rebuild(schema, { ...def, options, optionsMap });
-    }
-    case z.ZodFirstPartyTypeKind.ZodIntersection:
+    case "array":
+      return rebuild(schema, { ...def, element: child("element") });
+    case "optional":
+    case "nullable":
+      return rebuild(schema, { ...def, innerType: child("innerType") });
+    case "record":
+    case "map":
+      return rebuild(schema, { ...def, valueType: child("valueType") });
+    case "set":
+      return rebuild(schema, { ...def, valueType: child("valueType") });
+    case "union":
+      return rebuild(schema, { ...def, options: (def.options as z.ZodType[]).map(wire) });
+    case "intersection":
+      return rebuild(schema, { ...def, left: child("left"), right: child("right") });
+    case "tuple":
       return rebuild(schema, {
         ...def,
-        left: wire(def.left as z.ZodTypeAny),
-        right: wire(def.right as z.ZodTypeAny),
+        items: (def.items as z.ZodType[]).map(wire),
+        ...(def.rest ? { rest: child("rest") } : {}),
       });
-    case z.ZodFirstPartyTypeKind.ZodTuple:
-      return rebuild(schema, {
-        ...def,
-        items: (def.items as z.ZodTypeAny[]).map(wire),
-        ...(def.rest ? { rest: wire(def.rest as z.ZodTypeAny) } : {}),
-      });
-    case z.ZodFirstPartyTypeKind.ZodLazy:
-      return rebuild(schema, { ...def, getter: () => wire((def.getter as () => z.ZodTypeAny)()) });
-    case z.ZodFirstPartyTypeKind.ZodSet:
-      return rebuild(schema, { ...def, valueType: wire(def.valueType as z.ZodTypeAny) });
-    case z.ZodFirstPartyTypeKind.ZodMap:
-      return rebuild(schema, {
-        ...def,
-        keyType: wire(def.keyType as z.ZodTypeAny),
-        valueType: wire(def.valueType as z.ZodTypeAny),
-      });
-    case z.ZodFirstPartyTypeKind.ZodPipeline: {
-      // `a.pipe(b)`: the value that leaves is `b`'s output; what `a` made of the input is already behind it.
-      const out = wire(def.out as z.ZodTypeAny);
-      return def.description && !out.description ? out.describe(def.description) : out;
+    case "lazy": {
+      const getter = def.getter as () => z.ZodType;
+      // zod caches what the getter returned on the definition, and the copy must not inherit it
+      return rebuild(schema, { ...def, _cachedInner: undefined, getter: () => wire(getter()) });
     }
     default:
-      if (LEAVES.has(def.typeName as string)) return schema;
+      if (LEAVES.has(def.type)) return schema;
       throw new Error(
-        `wireSchema: ${String(def.typeName)} has no output-type rebuild, so the contract cannot say what it sends`,
+        `wireSchema: ${def.type} has no output-type rebuild, so the contract cannot say what it sends`,
       );
   }
 }
 
 /** The zod types with nothing underneath: they are their own output type. */
 const LEAVES: ReadonlySet<string> = new Set([
-  z.ZodFirstPartyTypeKind.ZodString,
-  z.ZodFirstPartyTypeKind.ZodNumber,
-  z.ZodFirstPartyTypeKind.ZodNaN,
-  z.ZodFirstPartyTypeKind.ZodBigInt,
-  z.ZodFirstPartyTypeKind.ZodBoolean,
-  z.ZodFirstPartyTypeKind.ZodDate,
-  z.ZodFirstPartyTypeKind.ZodSymbol,
-  z.ZodFirstPartyTypeKind.ZodUndefined,
-  z.ZodFirstPartyTypeKind.ZodNull,
-  z.ZodFirstPartyTypeKind.ZodAny,
-  z.ZodFirstPartyTypeKind.ZodUnknown,
-  z.ZodFirstPartyTypeKind.ZodNever,
-  z.ZodFirstPartyTypeKind.ZodVoid,
-  z.ZodFirstPartyTypeKind.ZodLiteral,
-  z.ZodFirstPartyTypeKind.ZodEnum,
+  "string",
+  "number",
+  "int",
+  "nan",
+  "bigint",
+  "boolean",
+  "date",
+  "symbol",
+  "undefined",
+  "null",
+  "any",
+  "unknown",
+  "never",
+  "void",
+  "literal",
+  "enum",
+  "custom",
 ]);
 
 /** The schema of the output type of `schema`: what a response carries, with nothing left to fill in. */
-export function wireSchema(schema: z.ZodTypeAny): z.ZodTypeAny {
+export function wireSchema(schema: z.ZodType): z.ZodType {
   const hit = memo.get(schema);
   if (hit) return hit;
   const built = build(schema);

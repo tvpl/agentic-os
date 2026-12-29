@@ -37,7 +37,7 @@ const LABELLED: ReadonlySet<string> = new Set(LABELLED_NATUREZAS);
  * citing 1 to 6 sections of the sources. An unknown key is dropped, as the ask's answer is read.
  */
 export const SummaryFileSchema = z.object({
-  v: z.literal(1, { errorMap: () => ({ message: "v must be 1" }) }),
+  v: z.literal(1, { error: "v must be 1" }),
   paragraphs: z
     .array(
       z.object({
@@ -50,7 +50,7 @@ export const SummaryFileSchema = z.object({
             z.object({
               path: z.string().min(1, "citation.path is required").max(4096),
               section: z
-                .string({ required_error: "citation.section is required" })
+                .string({ error: (i) => (i.input === undefined ? "citation.section is required" : undefined) })
                 .min(1, "citation.section is required")
                 .max(200),
             }),

@@ -5,6 +5,7 @@ import { EffortLevel, ProviderId, ProviderSettingsSchema, SettingsSchema } from 
 import { BackupNameParams, UuidParams, err, notFound, settingsWriteErrors } from "./common.js";
 import { ContextQuery, contextNotFound, contextUnavailable } from "./contexts.js";
 import { CONTEXT_ID } from "../workContext.js";
+import { patchOf } from "./patch.js";
 import { binary, route } from "./route.js";
 import {
   ApprovalSchema,
@@ -20,21 +21,21 @@ import { RoutineStatusSchema } from "../routines.js";
 
 // ---- schemas ---------------------------------------------------------------------------------------------------
 
-export const SettingsPatchSchema = SettingsSchema.partial().extend({
-  providers: z.record(ProviderId, ProviderSettingsSchema.partial()).optional(),
-  limits: SettingsSchema.shape.limits.removeDefault().partial().optional(),
+export const SettingsPatchSchema = patchOf(SettingsSchema).extend({
+  providers: z.partialRecord(ProviderId, patchOf(ProviderSettingsSchema)).optional(),
+  limits: patchOf(SettingsSchema.shape.limits.unwrap()).optional(),
   // memory's own fields, one level (cerebro-organizar, doors 12 and 13): `{memory:{agentStance}}` keeps the journal
   // budget and the embeddings, and a `memory.embeddings` the patch carries replaces the stored one whole.
-  memory: SettingsSchema.shape.memory.removeDefault().partial().optional(),
+  memory: patchOf(SettingsSchema.shape.memory.unwrap()).optional(),
 });
 
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
 
-export const UiPreferencesPatchSchema = UiPreferencesSchema.partial().extend({
+export const UiPreferencesPatchSchema = patchOf(UiPreferencesSchema).extend({
   /** Strict on write: an unknown shell is refused, not read back as the default. */
   shell: UiPreferencesSchema.shape.shell.removeCatch().optional(),
   /** The layout this writer started from; a different stored layout means another window saved first. */
-  dashboardLayoutBase: UiPreferencesSchema.shape.dashboardLayout.removeDefault().optional(),
+  dashboardLayoutBase: UiPreferencesSchema.shape.dashboardLayout.unwrap().optional(),
   /**
    * Strict on write (.specs/features/cerebro-contextos, door 5): the shape of a context id or `null`; a stored value
    * this version cannot read is still read back as `null`.
@@ -225,7 +226,7 @@ const DiagnosticsBundleSchema = z.object({
   version: z.string(),
   platform: z.object({ os: z.string(), arch: z.string(), node: z.string() }),
   /** The settings with every secret replaced by the redactor; the shape is `Settings`, so only the outline is stated. */
-  settings: z.record(z.unknown()),
+  settings: z.record(z.string(), z.unknown()),
   doctor: DoctorReportSchema,
   metrics: RunMetricsSchema,
   recentRuns: z.array(RunRecordSchema),
@@ -236,13 +237,13 @@ const DiagnosticsBundleSchema = z.object({
 /** The question an agent asked and the user answered, question text to answer. */
 const ResolveBodySchema = z.object({
   decision: z.enum(["approved", "denied"]),
-  answers: z.record(z.string().max(4000)).optional(),
+  answers: z.record(z.string(), z.string().max(4000)).optional(),
 });
 
 const ToolApprovalBodySchema = z.object({
-  runId: z.string().uuid(),
+  runId: z.guid(),
   toolName: z.string().min(1).max(200),
-  input: z.record(z.unknown()).default({}),
+  input: z.record(z.string(), z.unknown()).prefault({}),
   toolUseId: z.string().max(200).optional(),
 });
 
@@ -349,7 +350,7 @@ export const systemRoutes = {
     // A paired device is answered without `folderAccess` (cerebro-memoria-confiavel, AC 93).
     responses: {
       200: SettingsSchema.extend({
-        folderAccess: SettingsSchema.shape.folderAccess.removeDefault().optional(),
+        folderAccess: SettingsSchema.shape.folderAccess.unwrap().optional(),
       }),
     },
   }),

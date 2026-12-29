@@ -1,5 +1,4 @@
-import { zodToJsonSchema } from "zod-to-json-schema";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   EVENT_SCHEMAS,
   EVENT_VERSIONS,
@@ -72,12 +71,8 @@ const FRAME_DESCRIPTIONS: Record<RunFrameType, string> = {
 
 type Json = Record<string, unknown>;
 
-function toJson(schema: z.ZodTypeAny): Json {
-  const out = zodToJsonSchema(schema, {
-    $refStrategy: "none",
-    target: "jsonSchema7",
-    removeAdditionalStrategy: "strict",
-  }) as Json;
+function toJson(schema: z.ZodType): Json {
+  const out = z.toJSONSchema(schema, { target: "draft-7", io: "input", reused: "inline" }) as Json;
   delete out.$schema;
   return out;
 }
@@ -116,7 +111,7 @@ function shapes(node: Json): Json[] {
   return union ? union : [node];
 }
 
-function versionSection(label: string, schema: z.ZodTypeAny): string[] {
+function versionSection(label: string, schema: z.ZodType): string[] {
   const out: string[] = [];
   const members = shapes(toJson(schema));
   members.forEach((member, index) => {

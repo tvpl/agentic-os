@@ -893,38 +893,42 @@ describe("S2 the real answer is checked", () => {
     // `parse` fills a `.default()` or a `.catch()` in, so a body that lacks the key still parses. A response is the
     // output type: the key is always there, and its absence is a departure. For every real answer of a route whose
     // schema has such keys, remove each of them in turn (at any depth the answer reaches) and the check must object.
-    const kind = (schema: z.ZodTypeAny) => (schema._def as { typeName: string }).typeName;
-    const filled = (schema: z.ZodTypeAny): boolean => {
-      const def = schema._def as { typeName: string; innerType?: z.ZodTypeAny; schema?: z.ZodTypeAny };
-      if (def.typeName === "ZodDefault" || def.typeName === "ZodCatch") return true;
-      if (def.typeName === "ZodEffects") return filled(def.schema!);
-      if (def.typeName === "ZodOptional" || def.typeName === "ZodNullable") return filled(def.innerType!);
+    type Def = { type: string; [key: string]: unknown };
+    const defOf = (schema: z.ZodType): Def => schema._zod.def as unknown as Def;
+    const filled = (schema: z.ZodType): boolean => {
+      const def = defOf(schema);
+      if (["default", "prefault", "catch"].includes(def.type)) return true;
+      if (def.type === "pipe") return filled(def.out as z.ZodType) || filled(def.in as z.ZodType);
+      if (def.type === "optional" || def.type === "nullable") return filled(def.innerType as z.ZodType);
       return false;
     };
     const paths: Array<Array<string | number>> = [];
-    const walk = (schema: z.ZodTypeAny, value: unknown, at: Array<string | number>): void => {
-      const def = schema._def as Record<string, unknown>;
-      switch (kind(schema)) {
-        case "ZodDefault":
-        case "ZodCatch":
-        case "ZodOptional":
-        case "ZodNullable":
-          return value == null ? undefined : walk(def.innerType as z.ZodTypeAny, value, at);
-        case "ZodEffects":
-          return walk(def.schema as z.ZodTypeAny, value, at);
-        case "ZodArray":
+    const walk = (schema: z.ZodType, value: unknown, at: Array<string | number>): void => {
+      const def = defOf(schema);
+      switch (def.type) {
+        case "default":
+        case "prefault":
+        case "catch":
+        case "optional":
+        case "nullable":
+          return value == null ? undefined : walk(def.innerType as z.ZodType, value, at);
+        case "pipe": {
+          const out = def.out as z.ZodType;
+          return walk((defOf(out).type === "transform" ? def.in : out) as z.ZodType, value, at);
+        }
+        case "array":
           return Array.isArray(value)
-            ? value.slice(0, 2).forEach((item, i) => walk(def.type as z.ZodTypeAny, item, [...at, i]))
+            ? value.slice(0, 2).forEach((item, i) => walk(def.element as z.ZodType, item, [...at, i]))
             : undefined;
-        case "ZodRecord":
+        case "record":
           return typeof value === "object" && value
             ? Object.entries(value)
                 .slice(0, 2)
-                .forEach(([k, v]) => walk(def.valueType as z.ZodTypeAny, v, [...at, k]))
+                .forEach(([k, v]) => walk(def.valueType as z.ZodType, v, [...at, k]))
             : undefined;
-        case "ZodObject": {
+        case "object": {
           if (typeof value !== "object" || value === null || Array.isArray(value)) return;
-          const shape = (def.shape as () => Record<string, z.ZodTypeAny>)();
+          const shape = def.shape as Record<string, z.ZodType>;
           for (const [key, child] of Object.entries(shape)) {
             if (!(key in value)) continue;
             if (filled(child)) paths.push([...at, key]);
@@ -932,9 +936,8 @@ describe("S2 the real answer is checked", () => {
           }
           return;
         }
-        case "ZodUnion":
-        case "ZodDiscriminatedUnion": {
-          const member = (def.options as z.ZodTypeAny[]).find((o) => wireSchema(o).safeParse(value).success);
+        case "union": {
+          const member = (def.options as z.ZodType[]).find((o) => wireSchema(o).safeParse(value).success);
           if (member) walk(member, value, at);
           return;
         }

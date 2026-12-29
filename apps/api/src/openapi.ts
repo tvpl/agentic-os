@@ -1,6 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { ignoreOverride, zodToJsonSchema } from "zod-to-json-schema";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   API,
   NAMED_SCHEMAS,
@@ -51,75 +50,88 @@ export interface OpenApiDocument {
  * that where a response uses one, the document points at it.
  */
 const NAME_OF = new Map<unknown, string>(
-  Object.entries(NAMED_SCHEMAS).map(([name, schema]) => [wireSchema(schema)._def, name]),
+  Object.entries(NAMED_SCHEMAS).map(([name, schema]) => [wireSchema(schema)._zod.def, name]),
 );
 
 /**
- * Converter options. `except` is the named schema being described itself: its own body is not a pointer to itself.
- * `named` is false for a request part: a request is described by its INPUT type (a key with a default is optional),
- * so it is not pointed at the components, which are the output types.
+ * `schema` as JSON Schema. `output` describes what a response carries; otherwise what a request may send (a key with a
+ * default is optional). `except` is the named schema being described itself: its own body is not a pointer to itself.
+ * `named` is false for a request part, which is not pointed at the components (those are the output types).
  */
-function schemaOptions(except?: string, named = true) {
-  return {
-    // The wire is closed by `checkResponse`, not by the schema: a reader accepts a key it does not know (docs/events.md).
-    removeAdditionalStrategy: "strict" as const,
-    // No pointers into the middle of another schema (the converter's own sharing): only to a named one, below.
-    $refStrategy: "none" as const,
-    target: "jsonSchema7" as const,
-    // A request is its input type (what goes into the first schema of a pipe); a response, already rebuilt, has none.
-    pipeStrategy: "input" as const,
-    override: (def: unknown) => {
+function convert(
+  schema: z.ZodType,
+  output: boolean,
+  except?: string,
+  named = !output ? false : true,
+): JsonSchema {
+  return z.toJSONSchema(schema, {
+    target: "draft-2020-12",
+    io: output ? "output" : "input",
+    reused: "inline",
+    // `findUnexpressible` has already refused what has no JSON Schema.
+    unrepresentable: "any",
+    override: ({ zodSchema, jsonSchema }) => {
+      const def = zodSchema._zod.def;
+      const node = jsonSchema as JsonSchema;
+      const replace = (value: JsonSchema) => {
+        for (const key of Object.keys(node)) delete node[key];
+        Object.assign(node, value);
+      };
       // A flag in a query is the four texts it reads, not the boolean it becomes.
-      if (def === QueryFlag._def) return { type: "string", enum: [...QUERY_FLAG_TEXTS] };
+      if (def === QueryFlag._zod.def) return replace({ type: "string", enum: [...QUERY_FLAG_TEXTS] });
       const name = named ? NAME_OF.get(def) : undefined;
-      return name !== undefined && name !== except
-        ? { $ref: `#/components/schemas/${name}` }
-        : ignoreOverride;
+      if (name !== undefined && name !== except) return replace({ $ref: `#/components/schemas/${name}` });
+      // The wire is closed by `checkResponse`, not by the schema: a reader accepts a key it does not know
+      // (docs/events.md). Only an object declared strict closes.
+      if (def.type === "object" && !(def as z.core.$ZodObjectDef).catchall) delete node.additionalProperties;
     },
-  };
+  }) as JsonSchema;
 }
 
-/** zod types the JSON Schema converter cannot express: a route that uses one cannot be described. */
-const UNEXPRESSIBLE = new Set([
-  "ZodFunction",
-  "ZodPromise",
-  "ZodSymbol",
-  "ZodVoid",
-  "ZodNever",
-  "ZodNaN",
-  "ZodMap",
-  "ZodSet",
-]);
+/** zod types JSON Schema cannot express: a route that uses one cannot be described. */
+const UNEXPRESSIBLE: Readonly<Record<string, string>> = {
+  function: "ZodFunction",
+  promise: "ZodPromise",
+  symbol: "ZodSymbol",
+  void: "ZodVoid",
+  never: "ZodNever",
+  nan: "ZodNaN",
+  map: "ZodMap",
+  set: "ZodSet",
+};
 
 /**
  * The name of the first zod type under `schema` that has no JSON Schema, or null. A recursive schema (a `z.lazy` that
- * reaches itself) has none either: the converter would write `{}` where the recursion closes, and the document would
- * say "anything" about a part the server checks.
+ * reaches itself) has none either: the converter would write a pointer to itself where the recursion closes, and the
+ * document has no place for it.
  */
-export function findUnexpressible(schema: z.ZodTypeAny): string | null {
+export function findUnexpressible(schema: z.ZodType): string | null {
   const done = new Set<unknown>();
-  const walk = (node: z.ZodTypeAny, path: Set<unknown>): string | null => {
+  const lazies = new Map<unknown, unknown>();
+  const walk = (node: z.ZodType, path: Set<unknown>): string | null => {
     if (path.has(node)) return "ZodLazy (recursive)";
     if (done.has(node)) return null;
-    const def = node._def as Record<string, unknown> & { typeName?: string };
-    if (def.typeName && UNEXPRESSIBLE.has(def.typeName)) return def.typeName;
+    const def = node._zod.def as unknown as Record<string, unknown> & { type: string };
+    if (UNEXPRESSIBLE[def.type]) return UNEXPRESSIBLE[def.type]!;
     const children: unknown[] = [];
-    for (const key of ["innerType", "schema", "type", "valueType", "keyType", "left", "right", "in", "out"])
+    for (const key of ["innerType", "element", "valueType", "keyType", "left", "right", "in", "out"])
       children.push(def[key]);
-    if (typeof def.shape === "function")
-      children.push(...Object.values((def.shape as () => Record<string, unknown>)()));
-    if (typeof def.getter === "function") children.push((def.getter as () => unknown)());
+    if (def.type === "object") children.push(...Object.values(def.shape as Record<string, unknown>));
+    if (def.type === "lazy") {
+      // the getter may make a new schema on every call: one per node, or a recursion is never seen to close
+      if (!lazies.has(def)) lazies.set(def, (def.getter as () => unknown)());
+      children.push(lazies.get(def));
+    }
     if (Array.isArray(def.options)) children.push(...def.options);
-    else if (def.options instanceof Map) children.push(...def.options.values());
     if (Array.isArray(def.items)) children.push(...def.items);
     if (def.rest) children.push(def.rest);
-    // Every object has a `never` catch-all (the converter reads it as "no other key"); any other one is a schema.
-    const catchall = def.catchall as z.ZodTypeAny | undefined;
-    if (catchall && catchall._def.typeName !== "ZodNever") children.push(catchall);
+    // A strict object has a `never` catch-all (no other key); any other one is a schema.
+    const catchall = def.catchall as z.ZodType | undefined;
+    if (catchall && catchall._zod.def.type !== "never") children.push(catchall);
     const next = new Set(path).add(node);
     for (const child of children) {
-      if (child && typeof child === "object" && "_def" in child) {
-        const found = walk(child as z.ZodTypeAny, next);
+      if (child && typeof child === "object" && "_zod" in child) {
+        const found = walk(child as z.ZodType, next);
         if (found) return found;
       }
     }
@@ -129,35 +141,11 @@ export function findUnexpressible(schema: z.ZodTypeAny): string | null {
   return walk(schema, new Set());
 }
 
-/**
- * The converter writes JSON Schema draft 7; the document is 2020-12, where a tuple is `prefixItems` (with `items` for
- * what follows) and `items` as a list is not valid. Values the schema carries as data (`default`, `enum`, `const`,
- * examples) are left as they are.
- */
-export function toDialect2020(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(toDialect2020);
-  if (node === null || typeof node !== "object") return node;
-  const source = node as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  const tuple = Array.isArray(source.items);
-  for (const [key, value] of Object.entries(source)) {
-    if (["default", "enum", "const", "example", "examples"].includes(key)) out[key] = value;
-    else if (tuple && key === "items") out.prefixItems = toDialect2020(value);
-    else if (tuple && key === "additionalItems") out.items = toDialect2020(value);
-    else out[key] = toDialect2020(value);
-  }
-  return out;
-}
-
 /** The schema of a request part (`wire` false: its input type) or of what a response carries (`wire` true). */
-function toJsonSchema(schema: z.ZodTypeAny, where: string, wire = false): JsonSchema {
+function toJsonSchema(schema: z.ZodType, where: string, wire = false): JsonSchema {
   const bad = findUnexpressible(schema);
   if (bad) throw new Error(`${where}: ${bad} has no JSON Schema, so the route cannot be described`);
-  const out = toDialect2020(
-    zodToJsonSchema(wire ? wireSchema(schema) : schema, schemaOptions(undefined, wire)),
-  ) as JsonSchema & {
-    $schema?: string;
-  };
+  const out = convert(wire ? wireSchema(schema) : schema, wire);
   // The schema is a node of the document, not a document: its dialect is the document's.
   delete out.$schema;
   return out;
@@ -210,7 +198,7 @@ function operation(id: string, route: RouteDefinition): Record<string, unknown> 
         `${where}: responses lists ${status}, which is no success status (an error goes in errors)`,
       );
     }
-    if (!isRawResponse(spec) && !(typeof spec === "object" && spec !== null && "_def" in spec)) {
+    if (!isRawResponse(spec) && !(typeof spec === "object" && spec !== null && "_zod" in spec)) {
       throw new Error(`${where}: the ${status} response is neither a schema nor a raw kind`);
     }
   }
@@ -303,7 +291,7 @@ export function openApiDocument(table: Readonly<Record<string, RouteDefinition>>
     // A named schema may name another one: it is described next to them, not inside them.
     const bad = findUnexpressible(schema);
     if (bad) throw new Error(`components.schemas.${name}: ${bad} has no JSON Schema`);
-    const json = toDialect2020(zodToJsonSchema(wireSchema(schema), schemaOptions(name))) as JsonSchema;
+    const json = convert(wireSchema(schema), true, name);
     delete json.$schema;
     schemas[name] = json;
   }

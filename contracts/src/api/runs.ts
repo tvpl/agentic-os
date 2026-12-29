@@ -38,7 +38,7 @@ const PromptRunFields = {
 
 export const CreateRunBodySchema = z.object({
   /** A client-chosen key that makes the request safe to repeat: the same key and body answer the same run. */
-  submissionId: z.string().uuid().optional(),
+  submissionId: z.guid().optional(),
   prompt: RunPrompt,
   ...PromptRunFields,
   /** Continue this conversation instead of starting a new one. */
@@ -237,7 +237,7 @@ export const runRoutes = {
     tag: "runs",
     scope: "run",
     params: UuidParams,
-    body: z.object({ submissionId: z.string().uuid() }),
+    body: z.object({ submissionId: z.guid() }),
     responses: { 200: RunLaunchSchema, 202: RunLaunchSchema },
     errors: [
       err(403, "folder_hidden", "A device: the run uses a folder hidden from it"),
@@ -333,7 +333,7 @@ export const runRoutes = {
     scope: "run",
     params: UuidParams,
     body: z.object({
-      submissionId: z.string().uuid().optional(),
+      submissionId: z.guid().optional(),
       prompt: RunPrompt,
       mode: RunModeSchema.default("read_only"),
       effort: EffortLevel.optional(),
