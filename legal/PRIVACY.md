@@ -135,11 +135,16 @@ podem sair do seu computador. O MordomoOS não lê nem grava o conteúdo das sua
 as aprovações do MordomoOS limitam o que o agente pode fazer no seu computador, não o que o provedor faz
 com o que recebe.
 
+**Perguntar ao cérebro e Resumos.** Quando você faz uma pergunta, o MordomoOS inicia a skill `brain-ask` no provedor
+padrão com a pergunta e os trechos das notas que a busca local escolheu; sem trecho algum, nada é iniciado. Quando você
+pede um resumo de uma área ou de um contexto de trabalho, a skill `brain-summarize` recebe até 30 arquivos desse escopo.
+Nos dois casos as pastas escondidas dos agentes ficam de fora.
+
 **Sugestões de entidades por IA.** Com as sugestões por IA ligadas (`memory.entities.llm.enabled`, desligadas por
-padrão), no máximo um lote a cada 24 horas, ao fim de uma indexação, ou quando você pede um lote ("Pedir sugestões
-agora"), o MordomoOS inicia a skill `brain-entities` no provedor padrão: o texto de até 20 notas por lote, as que mudaram
-desde o último lote, vai ao provedor, com os nomes das entidades que os agentes veem e os nomes que você recusou. Pastas
-escondidas dos agentes nunca entram no lote. Uma sugestão não muda nada até você aceitar.
+padrão), o MordomoOS inicia a skill `brain-entities` no provedor padrão sozinho, ao fim de uma indexação e no máximo uma
+vez a cada 24 horas, e também sempre que você pede um lote ("Pedir sugestões agora"), sem esse intervalo: o texto de até
+20 notas por lote, as que mudaram desde o último lote, vai ao provedor, com os nomes das entidades que os agentes veem e
+os nomes que você recusou. Pastas escondidas dos agentes nunca entram no lote. Uma sugestão não muda nada até você aceitar.
 
 ## 6. Telemetria
 
