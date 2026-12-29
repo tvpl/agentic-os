@@ -813,10 +813,13 @@ function answerFrom(prep: Prepared, order: readonly Fused[]): { answer: RecallCo
     }
   };
   for (const cand of order.slice(0, prep.k)) {
-    if (openedPaths.has(cand.file.path)) continue; // already reached by a pointer — never read a file twice
+    // Already answered, by itself or through a pointer. One a pointer looked at and did not take is still a candidate:
+    // `prep.open` keeps what it read, and it is counted as opened once.
+    if (answer.some((a) => a.path === cand.file.path)) continue;
+    const seen = openedPaths.has(cand.file.path);
     openedPaths.add(cand.file.path);
     const file = prep.open(cand.file, cand.near);
-    opened++;
+    if (!seen) opened++;
     if (!file) continue;
     matched = Math.max(matched, file.matched);
     if (!file.best) continue;
