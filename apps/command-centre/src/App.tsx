@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import HiddenFoldersNotice from "./components/HiddenFoldersNotice";
 import ServiceHealthBanner from "./components/ServiceHealthBanner";
 import { HashRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -480,6 +481,7 @@ function OsShellInner({ meta, onMetaChanged }: { meta: Meta; onMetaChanged: () =
       <CleanupHost />
       <MemoryHistoryHost />
       <ServiceHealthBanner name={meta.name} />
+      <HiddenFoldersNotice />
       <div className={`sse-dot${connected ? "" : " off"}`} title={t("common.reconnecting")} aria-hidden>
         <span className="dot warn" />
       </div>

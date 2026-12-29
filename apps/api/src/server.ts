@@ -721,10 +721,13 @@ export async function buildServer(
   // What a paired device is told (cerebro-memoria-confiavel, amendment 5): every JSON answer leaves out the items that live
   // in a folder hidden from devices, and writes a hidden path in free text as `(pasta oculta)`. Before the contract
   // check, so the answer checked is the one sent.
-  app.addHook("preSerialization", async (req, _reply, payload) => {
+  app.addHook("preSerialization", async (req, reply, payload) => {
     if (req.principal?.kind !== "device" || payload === null || typeof payload !== "object") return payload;
     if (Buffer.isBuffer(payload)) return payload;
-    return redactorFor(ctx, req.principal)!.value(payload);
+    const redactor = redactorFor(ctx, req.principal)!;
+    // The device says so on screen. Only whether there are hidden folders, never how much was left out.
+    reply.header("x-hidden-folders", redactor.restricts ? "1" : "0");
+    return redactor.value(payload);
   });
 
   // Development and tests: a response that departs from its route's entry is a 500 that names the paths.

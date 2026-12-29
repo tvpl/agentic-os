@@ -1,6 +1,7 @@
 import type * as Contracts from "@mordomo/contracts";
 // The subpath that does not pull in zod: the interface asks which events it can read, and never validates a payload.
 import { classifyEvent, classifyRunFrame } from "@mordomo/contracts/events";
+import { readHiddenHeader } from "./hiddenNotice";
 
 /** Typed-ish fetch layer for the local MordomoOS API. */
 
@@ -200,6 +201,7 @@ async function request<T>(
     window.clearTimeout(timer);
     opts.signal?.removeEventListener("abort", forward);
   }
+  readHiddenHeader(res.headers);
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

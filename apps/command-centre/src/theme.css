@@ -3639,6 +3639,24 @@ fieldset.field {
 }
 
 /* ---- service health banner (stale build / leftover processes) ---- */
+/* Above the bottom edge, out of the way of the chrome at the top; it never takes a click. */
+.hidden-folders-note {
+  position: fixed;
+  bottom: var(--s-2);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-chrome);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--warn);
+  font-size: var(--fs-3);
+  pointer-events: none;
+}
 .service-banner {
   position: fixed;
   top: 10px;

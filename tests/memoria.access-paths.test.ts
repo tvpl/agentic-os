@@ -234,6 +234,9 @@ describe("C152 the conversations a device reads", () => {
     const device = w.device(["monitor"]);
     const list = await w.call("GET", "/api/sessions", undefined, device);
     expect(list.body.map((s: Json) => s.id)).toEqual([visibleSession]);
+    // the device is told that something is left out, not how much; the owner is told nothing of the kind
+    expect(list.headers["x-hidden-folders"]).toBe("1");
+    expect((await w.call("GET", "/api/sessions")).headers["x-hidden-folders"]).toBeUndefined();
     expect(code(await w.call("GET", `/api/sessions/${hiddenSession}`, undefined, device))).toEqual([
       404,
       "not_found",

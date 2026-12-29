@@ -448,4 +448,4 @@ Decisões de produto e de processo que a feature `distribuicao` tomou com o padr
 ### seguranca-execucoes
 
 1. **Encerrada pelo dono em 27/12/2026, por escalada.** A verificação independente terminou em FAIL na terceira e última rodada: faltavam dois testes (rotina calada e rotina removida) e havia um caminho estreito (refazer uma execução de triagem criava uma cópia legível por um dispositivo). Os três foram feitos depois (C30, C31; `apps/api/src/access.ts`), com a suíte rodada pelo autor e **sem** verificação independente.
-2. **Listas e painel de sentinelas continuam omitindo o que é escondido** (execuções, conversas, último aviso de cada sentinela). Padrão: fora desta feature. Alternativa: marcadores "oculto" também nessas telas.
+2. **Listas e painéis omitem o que é escondido, e o aparelho pareado agora diz isso** (29/12/2026, decisão do dono: transparência sempre): uma faixa fixa, sem contagem, enquanto houver pasta escondida dele. Feita fora do tlc-spec-lean, sem verificação independente.

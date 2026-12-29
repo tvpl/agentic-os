@@ -26,7 +26,7 @@ export interface NotesViewWorld {
     url: string,
     payload?: unknown,
     headers?: Record<string, string>,
-  ) => Promise<{ status: number; body: Json }>;
+  ) => Promise<{ status: number; body: Json; headers: Record<string, unknown> }>;
   /** A new folder outside the home (a real path), removed at the end. */
   outside: (name: string) => string;
   /** A new enabled indexed folder outside the home. */
@@ -78,7 +78,7 @@ export async function notesViewWorld(
         headers: payload !== undefined ? { ...bare, "content-type": type ?? "application/json" } : bare,
         ...(payload !== undefined ? { payload: payload as Json } : {}),
       });
-      return { status: res.statusCode, body: (res.body ? res.json() : null) as Json };
+      return { status: res.statusCode, body: (res.body ? res.json() : null) as Json, headers: res.headers };
     },
     outside(name) {
       const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}${name}-`)));
