@@ -461,9 +461,9 @@ for (const shell of SHELLS)
  * `semanticSearch.css` has no width breakpoint: `.ss-head` is a wrapping flex row (gap 8 px) whose title takes
  * `margin-right: auto`, so an item leaves the title's line only where the header is narrower than the title, the items
  * before it, the item and the gaps. Measured at this commit with a 1 px sweep, both shells, both states: the state stays
- * on the title's line, to its right, while the header is at least `STATE_FITS` px wide (the title, 148.45 px, a gap of
+ * on the title's line, to its right, while the header is at least as wide as they need (the title, 148.45 px, a gap of
  * 8 and the state: "Desligada" 87.33 px, "Ligada" 66.19 px), and the button follows it on that line while the header is
- * at least `BUTTON_FITS` px wide (another gap and the button: 95.73 px, 74.38 px); below each, the item wraps to the
+ * at least as wide as they need (another gap and the button: 95.73 px, 74.38 px); below each, the item wraps to the
  * next line. The widths are Chromium's layout units (1/64 px) and are asserted at every width. `LAYOUT_CHANGES` are the first widths (px) of each new layout of the Settings grid (its
  * column count): moldura 1 308 (one column, `views/apps.css` `@container (max-width: 640px)`), 899
  * (`moldura/useFrameLayout.ts` `NARROW`), 736 (one column again; 737 is the last two-column width); Núcleo 780, 760
@@ -471,18 +471,16 @@ for (const shell of SHELLS)
  * so that it cannot pass without the header narrowing past the limits (owner decision of 19/11/2026,
  * `## Correções da rodada 2`).
  */
-const STATE_FITS = { Desligada: 243.78125, Ligada: 222.640625 } as const;
-const BUTTON_FITS = { Desligada: 347.515625, Ligada: 305.015625 } as const;
 const LAYOUT_CHANGES: Record<Shell, number[]> = { moldura: [1308, 899, 736], nucleo: [780, 760, 680] };
 const NARROWEST: Record<Shell, number> = { moldura: 170, nucleo: 226 };
 /** A realistic indexed folder, in place of the e2e home's own, whose length is that of the checkout's path. */
 const SHORT_FOLDER = "/Users/ana/Notas";
 
 for (const shell of SHELLS)
-  test(`C141 ${shell}: with a short folder path, every px from 1 440 down to 300, on and off, the state sits to the right of the title on its line while the header is at least 243.78 px (Desligada) or 222.64 px (Ligada) and the button after it while it is at least 347.52 or 305.02 px; below each, the item wraps`, async ({
+  test(`C141 ${shell}: with a short folder path, every px from 1 440 down to 300, on and off, the state sits to the right of the title on its line while the header is at least as wide as the title, the gap and the state, and the button after it while it holds the three; below each, the item wraps`, async ({
     page,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(600_000);
     for (const [enabled, word] of [
       [false, "Desligada"],
       [true, "Ligada"],
@@ -498,8 +496,14 @@ for (const shell of SHELLS)
       const heads = new Set<number>();
       const changes: number[] = [];
       let columns = 2;
+      // The two widths the header must have, measured at the first size: text is not as wide on every machine.
+      let stateFits = 0;
+      let buttonFits = 0;
       for (let width = 1440; width >= 300; width--) {
         await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        );
         const g = await page.locator(`${BLOCK} .ss-head`).evaluate((head) => {
           const [title, state, button] = [...head.children].map((c) => c.getBoundingClientRect());
           const grid = head.closest(".settings-shell")!;
@@ -515,16 +519,15 @@ for (const shell of SHELLS)
         columns = g.columns;
         heads.add(g.head);
         const at = `${word} at ${width} px, header ${g.head} px`;
-        expect(g.title.width + 8 + g.state.width, `title, gap and state, ${at}`).toBeCloseTo(
-          STATE_FITS[word],
-          3,
-        );
-        expect(
-          g.title.width + g.state.width + g.button.width + 16,
-          `the three and the gaps, ${at}`,
-        ).toBeCloseTo(BUTTON_FITS[word], 3);
+        const withState = g.title.width + 8 + g.state.width;
+        const withButton = withState + 8 + g.button.width;
+        stateFits ||= withState;
+        buttonFits ||= withButton;
+        // no item gives up width at any size
+        expect(withState, `title, gap and state, ${at}`).toBeCloseTo(stateFits, 3);
+        expect(withButton, `the three and the gaps, ${at}`).toBeCloseTo(buttonFits, 3);
         expect(g.state.width, at).toBeGreaterThan(0);
-        if (g.head >= STATE_FITS[word]) {
+        if (g.head >= stateFits) {
           expect(g.state.left, `right of the title, ${at}`).toBeGreaterThanOrEqual(g.title.right);
           expect(g.state.top, `on the title's line, ${at}`).toBeLessThan(g.title.bottom);
           expect(g.state.bottom, `on the title's line, ${at}`).toBeGreaterThan(g.title.top);
@@ -533,7 +536,7 @@ for (const shell of SHELLS)
             g.title.bottom,
           );
         }
-        if (g.head >= BUTTON_FITS[word]) {
+        if (g.head >= buttonFits) {
           expect(g.button.left, `the button after the state, ${at}`).toBeGreaterThanOrEqual(g.state.right);
           expect(g.button.top, `the button on the title's line, ${at}`).toBeLessThan(g.title.bottom);
         } else {
@@ -545,10 +548,7 @@ for (const shell of SHELLS)
       expect(changes, `${word}: the layout changes`).toEqual(LAYOUT_CHANGES[shell]);
       // the header narrows past each limit it reaches, with a header within 1 px on each side of it (L-067)
       expect(Math.min(...heads), `${word}: the narrowest header`).toBe(NARROWEST[shell]);
-      for (const limit of [
-        BUTTON_FITS[word],
-        ...(NARROWEST[shell] < STATE_FITS[word] ? [STATE_FITS[word]] : []),
-      ]) {
+      for (const limit of [buttonFits, ...(NARROWEST[shell] < stateFits ? [stateFits] : [])]) {
         const sides = [...heads].filter((h) => h >= limit - 1 && h < limit + 1).map((h) => h >= limit);
         expect(new Set(sides), `${word}: headers within 1 px on each side of ${limit}`).toEqual(
           new Set([false, true]),

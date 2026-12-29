@@ -116,7 +116,8 @@ export async function buildWorld(options: { validateResponses?: boolean } = {}):
     path.join(workspace, "plan.md"),
     "# Plano\nOrçamento trimestral do projeto Alfa.\nstatus:: ativo\n",
   );
-  fs.writeFileSync(path.join(workspace, "notes.md"), "# Notas\nVeja o [plano](plan.md).\n");
+  // `#cenario`: the entity the scenarios of cerebro-entidades-resumos read and correct
+  fs.writeFileSync(path.join(workspace, "notes.md"), "# Notas\nVeja o [plano](plan.md). #cenario\n");
 
   process.env[TELEGRAM_ENV] = "123:abc";
   const ctx = new AppContext(home, { pushResolver: async () => ["93.184.216.34"] });
@@ -608,6 +609,80 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   [key("GET", "/api/memory/recall")]: { run: (w) => w.call("GET", "/api/memory/recall?q=Alfa&record=false") },
   [key("GET", "/api/memory/recall/stats")]: { run: (w) => w.call("GET", "/api/memory/recall/stats") },
+  // cerebro-perguntar, batch A (door 1): an ask the recall abstains on (no run is started, so no lock is held), the
+  // list, and an ask whose run is a finished row of brain-ask.
+  [key("POST", "/api/memory/ask")]: {
+    run: (w) =>
+      w.call("POST", "/api/memory/ask", { question: "xyzzy plugh", mode: "direct", scope: { kind: "all" } }),
+  },
+  [key("GET", "/api/memory/ask")]: { run: (w) => w.call("GET", "/api/memory/ask") },
+  [key("GET", "/api/memory/ask/:id")]: {
+    run: (w) => {
+      const id = crypto.randomUUID();
+      w.ctx.db
+        .prepare(
+          "INSERT INTO runs (id, created_at, started_at, finished_at, origin, provider, status, skill_slug) VALUES (?, ?, ?, ?, 'skill', 'claude', 'done', 'brain-ask')",
+        )
+        .run(id, Date.now(), Date.now(), Date.now());
+      return w.call("GET", `/api/memory/ask/${id}`);
+    },
+  },
+  // cerebro-entidades-resumos, batch A (doors 3 and 4): the entities, one of them, and a correction of it (a rename)
+  [key("GET", "/api/memory/entities")]: { run: (w) => w.call("GET", "/api/memory/entities") },
+  [key("GET", "/api/memory/entities/:key")]: {
+    run: async (w) => {
+      const items = ((await w.call("GET", "/api/memory/entities")).body as { items?: Array<{ key: string }> })
+        .items;
+      return w.call("GET", `/api/memory/entities/${encodeURIComponent(items?.[0]?.key ?? "tag:nada")}`);
+    },
+  },
+  [key("POST", "/api/memory/entities/corrections")]: {
+    run: async (w) => {
+      const items = ((await w.call("GET", "/api/memory/entities")).body as { items?: Array<{ key: string }> })
+        .items;
+      return w.call("POST", "/api/memory/entities/corrections", {
+        action: "rename",
+        key: items?.[0]?.key ?? "tag:nada",
+        name: "Cenário",
+      });
+    },
+  },
+  // cerebro-entidades-resumos, batch C (door 6): the summaries, the summary of the world's area, and a summary of it
+  // started (a run of the fake CLI; one of the scope still open is waited for first, so the lock of AC 50 is free)
+  [key("GET", "/api/memory/summaries")]: { run: (w) => w.call("GET", "/api/memory/summaries") },
+  [key("GET", "/api/memory/summaries/:kind/:id")]: {
+    run: (w) => w.call("GET", "/api/memory/summaries/area/Projetos"),
+  },
+  [key("POST", "/api/memory/summaries")]: {
+    run: async (w) => {
+      for (const run of w.ctx.runs.list({ limit: 200 })) {
+        if (run.skillSlug === "brain-summarize") await w.ctx.execution.wait(run.id);
+      }
+      return w.call("POST", "/api/memory/summaries", { scope: { kind: "area", id: "Projetos" } });
+    },
+  },
+  // cerebro-entidades-resumos, batch D (door 9): the suggestions, and a batch started (a run of the fake CLI over the
+  // notes that changed since the last one; an open batch is waited for first, so the lock of AC 90 is free)
+  [key("GET", "/api/memory/entities/suggestions")]: {
+    run: (w) => w.call("GET", "/api/memory/entities/suggestions"),
+  },
+  [key("POST", "/api/memory/entities/suggestions")]: {
+    run: async (w) => {
+      for (const run of w.ctx.runs.list({ limit: 200 })) {
+        if (run.skillSlug === "brain-entities") await w.ctx.execution.wait(run.id);
+      }
+      // a note changed since the last batch, so that there is something to read
+      fs.writeFileSync(
+        path.join(path.dirname(w.ids.noteFile), `sugestoes-${Date.now()}.md`),
+        "# Sugestões\n\nReunião com Ana Souza.\n",
+      );
+      while (w.ctx.indexer.isIndexing()) await new Promise((resolve) => setTimeout(resolve, 5));
+      await w.ctx.indexer.indexAllAsync();
+      return w.call("POST", "/api/memory/entities/suggestions");
+    },
+  },
+  // cerebro-perguntar, batch B (door 7): the CLIs' connection, the MCP tools and the agents' usage
+  [key("GET", "/api/mcp")]: { run: (w) => w.call("GET", "/api/mcp") },
   [key("GET", "/api/memory/journal")]: { run: (w) => w.call("GET", "/api/memory/journal") },
   [key("GET", "/api/memory/hygiene")]: { run: (w) => w.call("GET", "/api/memory/hygiene") },
   [key("GET", "/api/memory/facts")]: { run: (w) => w.call("GET", "/api/memory/facts") },

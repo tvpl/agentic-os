@@ -81,7 +81,9 @@ const ClaudeResultMessage = claudeLine("result")
     result: z.string().optional(),
     total_cost_usd: costUsd.optional(),
     usage: ClaudeUsage.nullish().catch(undefined),
-    modelUsage: tolerant(z.record(z.object({ outputTokens: tolerant(tokenCount) }).passthrough())),
+    modelUsage: tolerant(
+      z.record(z.string(), z.object({ outputTokens: tolerant(tokenCount) }).passthrough()),
+    ),
   })
   .passthrough();
 

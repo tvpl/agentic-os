@@ -42,7 +42,7 @@ const RunSkillBody = z.object({
   provider: ProviderId.optional(),
   model: z.string().nullable().optional(),
   effort: EffortLevel.optional(),
-  inputs: z.record(z.string()).default({}),
+  inputs: z.record(z.string(), z.string()).prefault({}),
   cwd: z.string().optional(),
   timeoutMs: RunTimeout.optional(),
   /** Run in this work context, as `POST /api/runs` does (.specs/features/cerebro-contextos, S3). */

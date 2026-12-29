@@ -142,6 +142,7 @@ describe("S3 the index pass in a worker", () => {
       "INSERT INTO meta (key, value) VALUES ('c32.probe', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     );
     const waits: number[] = [];
+    const starts: number[] = [];
     const histogram = monitorEventLoopDelay({ resolution: 5 });
     histogram.enable();
     let running = true;
@@ -149,6 +150,7 @@ describe("S3 the index pass in a worker", () => {
       while (running) {
         const began = performance.now();
         insert.run(String(began));
+        starts.push(began);
         waits.push(performance.now() - began);
         await sleep(10);
       }
@@ -169,6 +171,8 @@ describe("S3 the index pass in a worker", () => {
       passMs: performance.now() - passBegan,
       writes: waits.length,
       longestWriteMs: Math.max(...waits),
+      // when in the pass the longest wait began, to tell the phase from a failure on a machine nobody can reach
+      longestAtMs: Math.round(starts[waits.indexOf(Math.max(...waits))]! - passBegan),
       slowWrites: waits.filter((ms) => ms >= 100).length,
       loopP99Ms: histogram.percentile(99) / 1e6,
     };
@@ -187,7 +191,10 @@ describe("S3 the index pass in a worker", () => {
     // So: the design target of the acceptance criterion (100 ms) is held by all but the odd write a loaded scheduler
     // delays (at most 3 of a thousand and more), and no write waits 250 ms, which is a worker that holds the lock.
     expect(during.slowWrites, "writes of 100 ms or more").toBeLessThanOrEqual(3);
-    expect(during.longestWriteMs, "longest write").toBeLessThan(250);
+    expect(
+      during.longestWriteMs,
+      `longest write, begun ${during.longestAtMs} ms into a pass of ${Math.round(during.passMs)} ms`,
+    ).toBeLessThan(250);
     // the delay of the loop between its own turns: its 99th percentile, because a single scheduler stall of a shared
     // machine says nothing about the pass (the longest wait for the worker is the line above)
     expect(during.loopP99Ms, "loop p99").toBeLessThan(100);

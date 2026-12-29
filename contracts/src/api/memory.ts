@@ -5,6 +5,7 @@ import { FOLDER_LEVELS } from "../settings.js";
 import { IdParams, QueryFlag, err, notFound } from "./common.js";
 import { ContextQuery, contextNotFound } from "./contexts.js";
 import { route } from "./route.js";
+import { RunStatusSchema } from "./wire.js";
 
 // ---- schemas ---------------------------------------------------------------------------------------------------
 
@@ -55,7 +56,7 @@ const FileRowSchema = z.object({
   title: z.string().nullable(),
   tags: z.array(z.string()),
   /** Dataview-style `key:: value` inline fields (markdown only): the keys are the user's. */
-  fields: z.record(z.string()),
+  fields: z.record(z.string(), z.string()),
 });
 
 const SearchHitSchema = FileRowSchema.extend({
@@ -245,7 +246,7 @@ const GraphNodeSchema = z.object({
   mtime: z.number(),
   title: z.string().nullable(),
   tags: z.array(z.string()),
-  fields: z.record(z.string()).optional(),
+  fields: z.record(z.string(), z.string()).optional(),
 });
 
 const GraphDataSchema = z.object({
@@ -287,6 +288,11 @@ const RecallResultSchema = z.object({
       natureza: NaturezaSchema,
       /** The file's scope, or null. */
       escopo: EscopoSchema,
+      /**
+       * The file's place (1-based) in the personalized PageRank (.specs/features/cerebro-entidades-resumos, door 5);
+       * only while `memory.recall.graph.enabled` is on.
+       */
+      graph: z.number().int().min(1).optional(),
     }),
   ),
   tokensEstimate: z.number(),
@@ -350,6 +356,11 @@ const HygieneReportSchema = z.object({
       action: z.enum(["open", "disconnect", "archive", "link"]),
     }),
   ),
+  /** cerebro-perguntar, door 4: the links of notes that lead nowhere the caller may read, the first `perKind`. */
+  brokenLinks: z.object({
+    count: z.number(),
+    items: z.array(z.object({ path: z.string(), name: z.string(), target: z.string(), line: z.number() })),
+  }),
   thresholds: z.object({
     staleDays: z.number(),
     silentRoutineDays: z.number(),
@@ -550,8 +561,8 @@ export const ProposalSummarySchema = z.object({
 /** A proposal with what it holds (`payload`: the file's `v`, `summary` and `ops`, the fact, the note) and its result. */
 export const ProposalSchema = ProposalSummarySchema.extend({
   decidedAt: z.number().nullable(),
-  payload: z.record(z.unknown()),
-  result: z.record(z.unknown()).nullable(),
+  payload: z.record(z.string(), z.unknown()),
+  result: z.record(z.string(), z.unknown()).nullable(),
 });
 
 /** One operation of a proposal as the owner reviews it: its trust and whether it can be applied (AC 55, 56, 60). */
@@ -937,6 +948,340 @@ const TaskWrittenSchema = z.object({
   task: z.object({ line: z.number(), done: z.boolean(), text: z.string() }),
 });
 
+// ---- cerebro-perguntar, doors 1 and 3: an ask, its scope and its answer -------------------------------------------
+
+/** The bounds of door 1: the question and the owner's take, after `trim`. */
+export const ASK_QUESTION_MIN = 3;
+export const ASK_QUESTION_MAX = 500;
+export const ASK_TAKE_MIN = 20;
+export const ASK_TAKE_MAX = 4000;
+/** `scope.kind: "notes"` names 1 to 20 files (AC 21, AC 22). */
+export const ASK_NOTES_MAX = 20;
+/** `artifacts/<run>/answer.json` is read up to this many bytes (door 3). */
+export const ASK_ANSWER_MAX_BYTES = 65_536;
+export const ASK_MODES = ["direct", "reason_first"] as const;
+export const PROVOCATION_KINDS = ["contradiz", "complica", "falta"] as const;
+/** The natures a citation is labelled with (door 3): read from the index, never from the answer. */
+export const LABELLED_NATUREZAS = ["plano", "hipotese", "opiniao"] as const;
+
+/** What an ask is about (AC 17-23): the whole brain, a work context, a folder, or some notes. */
+export const AskScopeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("all") }),
+  z.object({ kind: z.literal("context"), id: z.string().min(1).max(64) }),
+  z.object({ kind: z.literal("folder"), path: z.string().min(1).max(4096) }),
+  z.object({
+    kind: z.literal("notes"),
+    paths: z.array(z.string().min(1).max(4096)).min(1).max(ASK_NOTES_MAX),
+  }),
+]);
+export type AskScope = z.infer<typeof AskScopeSchema>;
+export type AskMode = (typeof ASK_MODES)[number];
+
+/** A citation as the skill writes it: a file of the index and a heading of it. */
+const AskFileCitationSchema = z.object({
+  path: z.string().min(1, "citation.path is required").max(4096),
+  section: z
+    .string({ error: (i) => (i.input === undefined ? "citation.section is required" : undefined) })
+    .min(1, "citation.section is required")
+    .max(200),
+});
+const AskFileItemSchema = z.object({
+  text: z.string().min(1, "an item's text is required").max(400, "an item's text has at most 400 characters"),
+  citations: z
+    .array(AskFileCitationSchema)
+    .min(1, "an item cites 1 to 3 sections")
+    .max(3, "an item cites 1 to 3 sections"),
+});
+
+/**
+ * What the skill writes to `artifacts/<run>/answer.json` (door 3). The schema is tolerant as the question dashboard's
+ * is: an unknown key is dropped. The host refuses the whole answer when any rule fails (`checkAskAnswer`).
+ */
+export const AskAnswerFileSchema = z.object({
+  v: z.literal(1, { error: "v must be 1" }),
+  paragraphs: z
+    .array(
+      z.object({
+        text: z
+          .string()
+          .min(1, "a paragraph's text is required")
+          .max(1200, "a paragraph's text has at most 1200 characters"),
+        citations: z
+          .array(AskFileCitationSchema)
+          .min(1, "a paragraph cites 1 to 6 sections")
+          .max(6, "a paragraph cites 1 to 6 sections"),
+      }),
+    )
+    .min(1, "1 to 8 paragraphs")
+    .max(8, "1 to 8 paragraphs"),
+  takeFeedback: z
+    .object({
+      agrees: z.array(AskFileItemSchema).default([]),
+      disagrees: z.array(AskFileItemSchema).default([]),
+      missing: z.array(AskFileItemSchema).default([]),
+    })
+    .optional(),
+  provocation: z
+    .object({
+      kind: z.enum(PROVOCATION_KINDS, {
+        error: "provocation.kind is contradiz, complica or falta",
+      }),
+      text: z
+        .string()
+        .min(1, "provocation.text is required")
+        .max(300, "provocation.text has at most 300 characters"),
+      citation: AskFileCitationSchema,
+    })
+    .optional(),
+});
+export type AskAnswerFile = z.infer<typeof AskAnswerFileSchema>;
+
+/** A citation as the host returns it: the index row's path, its name and id, and its nature when it is labelled. */
+export const AskCitationSchema = z.object({
+  path: z.string(),
+  section: z.string(),
+  name: z.string(),
+  fileId: z.number().int(),
+  natureza: z.enum(LABELLED_NATUREZAS).optional(),
+});
+const AskItemSchema = z.object({ text: z.string(), citations: z.array(AskCitationSchema) });
+export const AskAnswerSchema = z.object({
+  paragraphs: z.array(AskItemSchema),
+  takeFeedback: z
+    .object({
+      agrees: z.array(AskItemSchema),
+      disagrees: z.array(AskItemSchema),
+      missing: z.array(AskItemSchema),
+    })
+    .optional(),
+  provocation: z
+    .object({ kind: z.enum(PROVOCATION_KINDS), text: z.string(), citation: AskCitationSchema })
+    .optional(),
+});
+export type AskAnswer = z.infer<typeof AskAnswerSchema>;
+
+/** An ask's status (door 1): its run's, and once the run is done, its answer's verdict. */
+export const ASK_STATUSES = ["running", "answered", "refused", "failed"] as const;
+export type AskStatus = (typeof ASK_STATUSES)[number];
+
+const AskListItemSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  mode: z.enum(ASK_MODES),
+  scope: AskScopeSchema,
+  status: z.enum(ASK_STATUSES),
+  startedAt: z.number(),
+  finishedAt: z.number().optional(),
+});
+
+/** The kinds of an entity (.specs/features/cerebro-entidades-resumos, door 2) and what the owner may ask of them (door 3). */
+const ENTITY_KIND_VALUES = ["perfil", "projeto", "tag", "termo"] as const;
+const ENTITY_CORRECTION_ACTIONS = [
+  "merge",
+  "separate",
+  "ignore",
+  "rename",
+  "undo",
+  "accept",
+  "reject",
+] as const;
+const entitiesDisabled = err(409, "entities_disabled", "memory.entities.enabled is off");
+const EntityItemSchema = z.object({
+  /** `<kind>:<normalized canonical name>`. */
+  key: z.string(),
+  kind: z.enum(ENTITY_KIND_VALUES),
+  name: z.string(),
+  aliases: z.array(z.string()),
+  files: z.number().int().min(0),
+  mentions: z.number().int().min(0),
+});
+const EntityCorrectionSchema = z.object({
+  id: z.number().int(),
+  action: z.enum(["merge", "separate", "ignore", "rename", "add", "reject"]),
+  /** The normalized names it is kept by. */
+  names: z.array(z.string()),
+  name: z.string().optional(),
+  createdAt: z.number(),
+  undoneAt: z.number().nullable(),
+});
+const EntityDetailSchema = z.object({
+  key: z.string(),
+  kind: z.enum(ENTITY_KIND_VALUES),
+  name: z.string(),
+  aliases: z.array(z.string()),
+  /** The home note (`type: profile` or `project`), when the caller sees it. */
+  home: z.object({ fileId: z.number().int(), path: z.string() }).optional(),
+  mentions: z.array(
+    z.object({
+      fileId: z.number().int(),
+      path: z.string(),
+      name: z.string(),
+      line: z.number().int().min(1),
+      proof: z.enum(["nota", "link", "tag", "termo", "nome"]),
+      /** At most 160 characters of the line, around the name. */
+      excerpt: z.string(),
+    }),
+  ),
+  /** The entities it shares files with, by files in common, at most 10. */
+  related: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      kind: z.enum(ENTITY_KIND_VALUES),
+      shared: z.number().int().min(1),
+    }),
+  ),
+  duplicates: z.array(z.object({ key: z.string(), name: z.string(), similarity: z.number() })),
+  corrections: z.array(EntityCorrectionSchema),
+});
+
+/** A summary's scope (.specs/features/cerebro-entidades-resumos, door 6): an area of `settings.areas` or a work context. */
+const SUMMARY_SCOPE_KINDS = ["area", "context"] as const;
+const SummaryScopeInSchema = z.object({
+  kind: z.enum(SUMMARY_SCOPE_KINDS),
+  /** The area's name, or the context's id. */
+  id: z.string().min(1).max(200),
+});
+const SummaryScopeSchema = SummaryScopeInSchema.extend({
+  /** The area's name, or the context's name. */
+  name: z.string(),
+});
+/** A summary's state (door 6): none accepted, accepted with every source as it was, or accepted and old. */
+const SUMMARY_STATES = ["missing", "fresh", "stale"] as const;
+const SummaryChangesSchema = z.object({
+  /** Sources whose size or mtime changed and whose SHA-256 changed too. */
+  changed: z.number().int().min(0),
+  /** Sources gone from the index or from the scope. */
+  removed: z.number().int().min(0),
+  /** Files of the scope, not sources, whose mtime is after the run's start. */
+  added: z.number().int().min(0),
+});
+const scopeNotFound = err(
+  404,
+  "scope_not_found",
+  "The area is not in settings.areas, or the context id names none",
+);
+const SummaryListItemSchema = z.object({
+  scope: SummaryScopeSchema,
+  state: z.enum(SUMMARY_STATES),
+  /** The start of the run that wrote the current summary. */
+  generatedAt: z.number().optional(),
+  changes: SummaryChangesSchema.optional(),
+  /** Whether the newest run of the scope is still open. */
+  running: z.boolean(),
+  /** Why the newest run of the scope, when it is not the current one, gave no summary. */
+  lastError: z.string().optional(),
+});
+const SummaryDetailSchema = SummaryListItemSchema.extend({
+  paragraphs: z
+    .array(
+      z.object({
+        text: z.string(),
+        citations: z.array(
+          z.object({
+            path: z.string(),
+            section: z.string(),
+            name: z.string(),
+            fileId: z.number().int(),
+            natureza: z.enum(LABELLED_NATUREZAS).optional(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
+  /** The sources the current summary read, as the caller sees them, each as it is today. */
+  sources: z.array(
+    z.object({
+      fileId: z.number().int().optional(),
+      path: z.string(),
+      name: z.string(),
+      state: z.enum(["same", "changed", "removed"]),
+    }),
+  ),
+  run: z
+    .object({
+      id: z.string(),
+      provider: z.string(),
+      startedAt: z.number(),
+      finishedAt: z.number().optional(),
+    })
+    .optional(),
+});
+
+/**
+ * An AI suggestion of an entity (.specs/features/cerebro-entidades-resumos, door 9): what a run of `brain-entities`
+ * proposed and today's check let through, with each line that proves it; it counts only once the owner accepts it.
+ */
+const SuggestionItemSchema = z.object({
+  /** `<run id>:<place in entities.json>`, what `accept` and `reject` name. */
+  id: z.string(),
+  kind: z.enum(["perfil", "projeto", "termo"]),
+  name: z.string(),
+  aliases: z.array(z.string()),
+  /** The key of the entity the suggestion would join, for a merge. */
+  mergeWith: z.string().optional(),
+  evidence: z.array(
+    z.object({
+      fileId: z.number().int(),
+      path: z.string(),
+      line: z.number().int().min(1),
+      /** At most 160 characters of the line, around the name. */
+      excerpt: z.string(),
+    }),
+  ),
+  state: z.enum(["pending"]),
+});
+const SuggestionBatchSchema = z.object({
+  /** The run of brain-entities. */
+  id: z.string(),
+  status: RunStatusSchema,
+  startedAt: z.number(),
+  finishedAt: z.number().optional(),
+  /** Why the batch gave no suggestion: its run ended otherwise than done, wrote no entities.json, or was refused whole. */
+  reason: z.string().optional(),
+});
+
+const AskDetailSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  mode: z.enum(ASK_MODES),
+  take: z.string().optional(),
+  scope: AskScopeSchema,
+  status: z.enum(ASK_STATUSES),
+  answer: AskAnswerSchema.optional(),
+  reason: z.string().optional(),
+  run: z.object({ provider: z.string(), startedAt: z.number(), finishedAt: z.number().optional() }),
+});
+
+const askBody = z
+  .object({
+    question: z.string(),
+    mode: z.enum(ASK_MODES),
+    take: z.string().optional(),
+    scope: AskScopeSchema,
+  })
+  .superRefine((b, ctx) => {
+    const question = b.question.trim();
+    if (question.length < ASK_QUESTION_MIN || question.length > ASK_QUESTION_MAX) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["question"],
+        message: `question: ${ASK_QUESTION_MIN} to ${ASK_QUESTION_MAX} characters`,
+      });
+    }
+    const take = b.take?.trim() ?? "";
+    if (b.mode === "reason_first" && (take.length < ASK_TAKE_MIN || take.length > ASK_TAKE_MAX)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["take"],
+        message: `take: ${ASK_TAKE_MIN} to ${ASK_TAKE_MAX} characters in reason_first`,
+      });
+    }
+    if (b.mode === "direct" && take !== "") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["take"], message: "take: only in reason_first" });
+    }
+  });
+
 // ---- routes ----------------------------------------------------------------------------------------------------
 
 export const memoryRoutes = {
@@ -1142,10 +1487,12 @@ export const memoryRoutes = {
   "memory.links": route({
     method: "GET",
     path: "/api/memory/links",
-    summary: "Who points at an indexed file (backlinks) and where its own links lead, broken ones included",
+    summary:
+      "Who points at an indexed file (backlinks) and where its own links lead, broken ones included; the file by its id or by its path (p, absolute or relative to memory/), exactly one",
     tag: "memory",
     scope: "content",
-    query: z.object({ id: z.coerce.number().int() }),
+    // cerebro-perguntar, door 4: `p` names the file by its path, for the MCP's `links`; both or neither is `400 validation`.
+    query: z.object({ id: z.coerce.number().int().optional(), p: z.string().min(1).optional() }),
     responses: {
       200: z.object({
         file: FileRowSchema,
@@ -1205,8 +1552,11 @@ export const memoryRoutes = {
       ),
       err(404, "not_a_file", "The path names something that is not a regular file"),
       err(404, "note_missing", "The file does not exist"),
-      // cerebro-memoria-confiavel, AC 92: what a paired device is answered for a note hidden from it or not there.
-      notFound("For a paired device: a note in a folder hidden from it, or one that does not exist"),
+      // cerebro-memoria-confiavel, AC 92: what a paired device is answered for a note hidden from it or not there; and
+      // cerebro-perguntar, door 5, the MCP's note_read reading as agents.
+      notFound(
+        "For a paired device, or mordomo mcp reading as agents: a note in a folder hidden from it, or one that does not exist",
+      ),
       err(
         413,
         "note_too_large",
@@ -1253,7 +1603,9 @@ export const memoryRoutes = {
     body: z.object({
       path: z.string().min(1),
       baseVersion: NoteVersionSchema,
-      set: z.record(z.union([z.string().max(4000), z.array(z.string().max(4000)).max(1000)])).optional(),
+      set: z
+        .record(z.string(), z.union([z.string().max(4000), z.array(z.string().max(4000)).max(1000)]))
+        .optional(),
       remove: z.array(z.string().max(200)).max(1000).optional(),
     }),
     responses: { 200: NoteWrittenSchema.extend({ properties: z.array(PropertySchema) }) },
@@ -1842,6 +2194,219 @@ export const memoryRoutes = {
     query: z.object({ limit: z.coerce.number().int().min(1).max(500).optional() }),
     responses: { 200: RecallStatsSchema },
   }),
+  // cerebro-perguntar, door 1: an ask is a run of the read-only skill brain-ask, judged on read (door 3)
+  "memory.ask": route({
+    method: "POST",
+    path: "/api/memory/ask",
+    summary:
+      "Ask the second brain: the recall of the scope as agents read it abstains (200, no run) or starts the brain-ask skill (202)",
+    tag: "memory",
+    scope: "owner",
+    body: askBody,
+    responses: {
+      200: z.object({
+        status: z.literal("abstained"),
+        abstainReason: z.enum(["no_match", "weak"]),
+        consulted: z.number().int().min(0),
+      }),
+      202: z.object({ status: z.literal("running"), id: z.string() }),
+    },
+    errors: [
+      contextNotFound,
+      err(
+        400,
+        "folder_outside_index",
+        "The folder of the scope is not inside memory/ nor an indexed folder, or is in a folder hidden from agents",
+      ),
+      err(400, "unknown_note", "A path of the notes scope is no index row agents may read"),
+      err(409, "ask_in_progress", "A brain-ask run is queued, running or waiting for approval"),
+      err(409, "skill_unavailable", "The brain-ask skill is missing, disabled or not a memory skill"),
+      err(409, "budget_exhausted", "The skill's daily budget is exhausted"),
+    ],
+  }),
+  "memory.ask.list": route({
+    method: "GET",
+    path: "/api/memory/ask",
+    summary: "The recent asks, newest first: the runs of brain-ask, each with its status as judged today",
+    tag: "memory",
+    scope: "owner",
+    query: z.object({ limit: z.coerce.number().int().min(1).max(100).optional() }),
+    responses: { 200: z.object({ items: z.array(AskListItemSchema) }) },
+  }),
+  "memory.ask.get": route({
+    method: "GET",
+    path: "/api/memory/ask/:id",
+    summary:
+      "An ask and, once its run is done, its answer checked by today's policy, folders and scope (answered or refused)",
+    tag: "memory",
+    scope: "owner",
+    params: IdParams,
+    responses: { 200: AskDetailSchema },
+    errors: [notFound("A run of brain-ask with this id")],
+  }),
+  // cerebro-entidades-resumos, doors 2 to 4: the entities the notes name, read by audience, and the owner's corrections
+  "memory.entities.list": route({
+    method: "GET",
+    path: "/api/memory/entities",
+    summary:
+      "The entities the notes name (people, projects, tags, terms), as the caller's audience sees them: by files, then name",
+    tag: "memory",
+    scope: "content",
+    query: z.object({
+      kind: z.enum(ENTITY_KIND_VALUES).optional(),
+      /** A word prefix of the normalized name. */
+      q: z.string().min(1).max(200).optional(),
+      /** Only the mentions of files of this work context are counted. */
+      context: ContextQuery,
+      /** Only the mentions of this file of the index are counted (the note panel's fold, Landing 8a). */
+      file: z.coerce.number().int().min(1).optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional(),
+      offset: z.coerce.number().int().min(0).max(100_000).optional(),
+    }),
+    responses: {
+      200: z.object({
+        items: z.array(EntityItemSchema),
+        /** Every entity that matches, before `limit` and `offset`. */
+        total: z.number().int().min(0),
+      }),
+    },
+    errors: [contextNotFound, entitiesDisabled],
+  }),
+  "memory.entities.get": route({
+    method: "GET",
+    path: "/api/memory/entities/:key",
+    summary:
+      "One entity as the caller's audience sees it: its home note, its mentions with an excerpt, the entities it shares files with, the names that may be the same and the owner's corrections that touch it",
+    tag: "memory",
+    scope: "content",
+    params: z.object({
+      /** `<kind>:<normalized name>`: one of the four kinds, then letters, digits and single spaces. */
+      key: z
+        .string()
+        .max(300)
+        .regex(
+          /^(?:perfil|projeto|tag|termo):[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*$/u,
+          "expected <kind>:<normalized name>",
+        ),
+    }),
+    query: z.object({ context: ContextQuery }),
+    responses: { 200: EntityDetailSchema },
+    errors: [notFound("An entity with this key the caller sees"), contextNotFound, entitiesDisabled],
+  }),
+  "memory.entities.corrections": route({
+    method: "POST",
+    path: "/api/memory/entities/corrections",
+    summary:
+      "The owner's correction of the entities (merge, separate, ignore, rename, undo; accept and reject a suggestion), kept by normalized names and applied on every read",
+    tag: "memory",
+    scope: "owner",
+    body: z.object({
+      action: z.enum(ENTITY_CORRECTION_ACTIONS),
+      key: z.string().min(1).max(300).optional(),
+      other: z.string().min(1).max(300).optional(),
+      name: z.string().min(1).max(80).optional(),
+      id: z.number().int().min(1).optional(),
+      suggestion: z.string().min(1).max(100).optional(),
+    }),
+    responses: {
+      200: z.object({
+        correction: EntityCorrectionSchema.pick({ id: true, action: true, names: true, createdAt: true }),
+        /** The entity the correction leaves `key` in, when it is still listed. */
+        entity: EntityItemSchema.optional(),
+      }),
+    },
+    errors: [
+      notFound("An entity key or other the owner sees, a correction id or a suggestion"),
+      err(
+        409,
+        "correction_conflict",
+        "The pair has an active opposite correction, or the correction was undone already",
+      ),
+      err(409, "too_many_corrections", "2 000 corrections are active"),
+      entitiesDisabled,
+    ],
+  }),
+  // cerebro-entidades-resumos, door 6: a summary of an area or a context is a run of the read-only skill brain-summarize,
+  // judged on read, and old when its sources changed
+  "memory.summaries.list": route({
+    method: "GET",
+    path: "/api/memory/summaries",
+    summary:
+      "The summaries of every area of settings.areas, then every work context, each with its state as the caller sees it",
+    tag: "memory",
+    scope: "content",
+    responses: { 200: z.object({ items: z.array(SummaryListItemSchema) }) },
+  }),
+  "memory.summaries.get": route({
+    method: "GET",
+    path: "/api/memory/summaries/:kind/:id",
+    summary:
+      "The summary of an area or a context: the newest run whose summary.json passes today, its paragraphs and sources as the caller sees them, fresh or stale",
+    tag: "memory",
+    scope: "content",
+    params: SummaryScopeInSchema,
+    responses: { 200: SummaryDetailSchema },
+    errors: [scopeNotFound],
+  }),
+  "memory.summaries.start": route({
+    method: "POST",
+    path: "/api/memory/summaries",
+    summary:
+      "Summarize an area or a context: up to 30 sources the agents read, recorded with their size, mtime and SHA-256, handed to the brain-summarize skill (202)",
+    tag: "memory",
+    scope: "owner",
+    body: z.object({ scope: SummaryScopeInSchema }),
+    responses: { 202: z.object({ id: z.string(), status: z.literal("running") }) },
+    errors: [
+      scopeNotFound,
+      err(409, "empty_scope", "The scope has no file the agents read"),
+      err(
+        409,
+        "summary_in_progress",
+        "A brain-summarize run of this scope is queued, running or waiting for approval",
+      ),
+      err(409, "skill_unavailable", "The brain-summarize skill is missing, disabled or not a memory skill"),
+      err(409, "budget_exhausted", "The skill's daily budget is exhausted"),
+    ],
+  }),
+  // cerebro-entidades-resumos, door 9: the AI suggestions of entities, a run of the read-only skill brain-entities over up
+  // to 20 notes that changed, judged on read and worth nothing until the owner accepts one (door 10)
+  "memory.entities.suggestions.list": route({
+    method: "GET",
+    path: "/api/memory/entities/suggestions",
+    summary:
+      "The AI suggestions of entities of the newest finished batch that pass today's check and are still pending, the newest batch, and when the next automatic one may start",
+    tag: "memory",
+    scope: "owner",
+    responses: {
+      200: z.object({
+        items: z.array(SuggestionItemSchema),
+        lastBatch: SuggestionBatchSchema.optional(),
+        /** With memory.entities.llm.enabled on: from when the service may start a batch on its own. */
+        nextBatchAt: z.number().optional(),
+      }),
+    },
+  }),
+  "memory.entities.suggestions.start": route({
+    method: "POST",
+    path: "/api/memory/entities/suggestions",
+    summary:
+      "Ask for AI suggestions of entities now: a run of the brain-entities skill over up to 20 Markdown notes the agents read that changed since the last batch (202)",
+    tag: "memory",
+    scope: "owner",
+    responses: { 202: z.object({ id: z.string(), status: z.literal("running") }) },
+    errors: [
+      err(409, "nothing_to_read", "No note the agents read changed since the last batch"),
+      err(
+        409,
+        "suggestions_in_progress",
+        "A batch of brain-entities is queued, running or waiting for approval",
+      ),
+      err(409, "skill_unavailable", "The brain-entities skill is missing, disabled or not a memory skill"),
+      err(409, "budget_exhausted", "The skill's daily budget is exhausted"),
+      entitiesDisabled,
+    ],
+  }),
   "memory.journal": route({
     method: "GET",
     path: "/api/memory/journal",
@@ -1885,8 +2450,8 @@ export const memoryRoutes = {
     responses: { 200: JournalDaySchema.extend({ sections: JournalSectionsSchema }) },
     // cerebro-memoria-confiavel, door 12: a run's credential writes the journal only where agents may write.
     errors: [
-      err(403, "folder_hidden", "A run's credential: the journal is hidden from agents"),
-      err(403, "folder_read_only", "A run's credential: agents may only read the journal"),
+      err(403, "folder_hidden", "A run's credential or mordomo mcp: the journal is hidden from agents"),
+      err(403, "folder_read_only", "A run's credential or mordomo mcp: agents may only read the journal"),
     ],
   }),
   "memory.hygiene": route({

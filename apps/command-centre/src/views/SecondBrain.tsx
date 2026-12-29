@@ -62,9 +62,12 @@ import { useWorkContext } from "../contexts/useWorkContext";
 import { useCommands, type Command } from "../commands/registry";
 import { openNoteEditor } from "../brain/noteEvents";
 import {
+  AskView,
   BrainViewSwitch,
+  EntitiesView,
   NotesView,
   ReviewsView,
+  SummariesView,
   WeeklyView,
   useBrainMode,
   useBrainViewCommands,
@@ -124,6 +127,18 @@ export default function SecondBrain() {
       ) : brain.mode === "weekly" ? (
         <Suspense fallback={<Skeleton lines={6} />}>
           <WeeklyView />
+        </Suspense>
+      ) : brain.mode === "ask" ? (
+        <Suspense fallback={<Skeleton lines={6} />}>
+          <AskView />
+        </Suspense>
+      ) : brain.mode === "entities" ? (
+        <Suspense fallback={<Skeleton lines={6} />}>
+          <EntitiesView />
+        </Suspense>
+      ) : brain.mode === "summaries" ? (
+        <Suspense fallback={<Skeleton lines={6} />}>
+          <SummariesView />
         </Suspense>
       ) : (
         <SecondBrainGraph />

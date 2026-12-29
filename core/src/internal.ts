@@ -136,6 +136,49 @@ export {
 } from "./memory/notes.js";
 export { memoryTree } from "./memory/tree.js";
 export { cleanupInventory, resolveCleanupScope } from "./memory/cleanup.js";
+// cerebro-perguntar, doors 1-3: the ask's skill, its scope, the sentence rule and the answer's check
+export { ASK_SKILL, checkAskAnswer, countSentences, resolveAskScope } from "./memory/ask.js";
+// cerebro-perguntar, door 7: what the agents read, and whether each CLI has mordomo configured
+export { agentUsage, recordAgentUsage } from "./memory/agentUsage.js";
+export { mcpClients } from "./connectors/mcpClients.js";
+// cerebro-entidades-resumos, doors 1 to 4: the entities by audience and the owner's corrections
+export {
+  CorrectionError,
+  EntityReader,
+  coMentionEdges,
+  correctionItem,
+  entityDetail,
+  listEntities,
+  writeCorrection,
+} from "./memory/entities.js";
+// cerebro-entidades-resumos, door 7: the tool entity finds an entity by the normalized form of a name
+export { entityNorm } from "./memory/entityMentions.js";
+// cerebro-entidades-resumos, doors 9 and 10: the AI suggestions of entities, their batches and their check on read
+export {
+  SUGGESTIONS_SKILL,
+  SUGGESTION_BATCH_INTERVAL_MS,
+  batchOpen,
+  batchOutcome,
+  pendingSuggestions,
+  recordSuggestionBatch,
+  suggestionBatchFiles,
+  suggestionBatches,
+  suggestionKnown,
+  type CheckedSuggestion,
+} from "./memory/suggestions.js";
+// cerebro-entidades-resumos, door 6: a summary's scope and sources, the check of summary.json, its runs and its staleness
+export {
+  SUMMARY_SKILL,
+  checkSummary,
+  chooseSummarySources,
+  judgeSummaryRun,
+  resolveSummaryScope,
+  sourceSha256,
+  summaryRunOutcome,
+  summaryScopeFiles,
+  summaryState,
+  type SummarySource,
+} from "./memory/summaries.js";
 export { scanCleanupScope } from "./memory/cleanupScan.js";
 export { applyCleanup, cleanupScanFor, saveCleanupDecisions, undoCleanup } from "./memory/cleanupApply.js";
 export { MemoryIndexer, fileRowFromDb, type IndexStats, type FileRow } from "./memory/indexer.js";

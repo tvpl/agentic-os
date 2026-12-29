@@ -234,6 +234,9 @@ describe("C152 the conversations a device reads", () => {
     const device = w.device(["monitor"]);
     const list = await w.call("GET", "/api/sessions", undefined, device);
     expect(list.body.map((s: Json) => s.id)).toEqual([visibleSession]);
+    // the device is told that something is left out, not how much; the owner is told nothing of the kind
+    expect(list.headers["x-hidden-folders"]).toBe("1");
+    expect((await w.call("GET", "/api/sessions")).headers["x-hidden-folders"]).toBeUndefined();
     expect(code(await w.call("GET", `/api/sessions/${hiddenSession}`, undefined, device))).toEqual([
       404,
       "not_found",
@@ -298,7 +301,7 @@ describe("C153 the approvals a device reads and decides", () => {
 });
 
 describe("C154 the notifications a device reads", () => {
-  it("C154 none of a hidden run, of a gone run, or opening a hidden file; hidden paths in a body written (pasta oculta); unread counts what is shown", async () => {
+  it("C154 a hidden run, a gone run or a hidden file only as a notice with no content; hidden paths in a body written (pasta oculta); unread counts what is shown", async () => {
     const { w, fin, outra, secret, visible } = await seeded("mordomo-paths-c154-");
     const hiddenRun = await ownerRun(w, fin, "a");
     const visibleRun = await ownerRun(w, outra, "b");
@@ -314,9 +317,20 @@ describe("C154 the notifications a device reads", () => {
     await hideFromDevices(w, fin);
     const device = w.device(["monitor"]);
     const res = await w.call("GET", "/api/notifications", undefined, device);
-    expect(res.body.items.map((n: Json) => n.id).sort()).toEqual([cites, plain].sort());
+    // seguranca-execucoes (the owner, 27/12/2026): nothing goes missing; a hidden row is a notice with no content.
+    expect(res.body.items.map((n: Json) => n.id).sort()).toEqual(
+      [ofHidden, ofGone, opensHidden, cites, plain].sort(),
+    );
+    for (const id of [ofHidden, ofGone, opensHidden]) {
+      expect(res.body.items.find((n: Json) => n.id === id)).toMatchObject({
+        title: "Hidden notification",
+        runId: null,
+        href: null,
+      });
+    }
+    expect(text(res.body)).not.toContain(fin);
     expect(res.body.items.find((n: Json) => n.id === cites).body).toBe(`leia ${HIDDEN} e ${visible}`);
-    expect(res.body.unread).toBe(2);
+    expect(res.body.unread).toBe(5);
     const owner = await w.call("GET", "/api/notifications");
     expect(owner.body.items.map((n: Json) => n.id).sort()).toEqual(
       [ofHidden, ofGone, opensHidden, cites, plain].sort(),
@@ -587,6 +601,12 @@ describe("C159 every GET route a device may call", () => {
       "sessions.get": `/api/sessions/${session}`,
       "settings.get": "/api/settings",
       "skills.list": "/api/skills",
+      // cerebro-entidades-resumos, door 4: the entities and one entity, each over the files the device reads
+      "memory.entities.list": "/api/memory/entities",
+      "memory.entities.get": "/api/memory/entities/termo%3Abanco%20central",
+      // cerebro-entidades-resumos, door 6: the summaries and one summary, each over the files the device reads
+      "memory.summaries.list": "/api/memory/summaries",
+      "memory.summaries.get": "/api/memory/summaries/area/Projetos",
       "skills.get": "/api/skills/organize-brain",
       "skills.notes.get": "/api/skills/organize-brain/notes",
       "system.info": "/api/system/info",
@@ -658,6 +678,11 @@ describe("C159 every GET route a device may call", () => {
           body = scrub(JSON.parse(res.body), id === "memory.proposals.get" ? proposalClocks : clocks);
         } catch {
           // not JSON: compared as it is
+        }
+        // The row of an index pass is told without counts, one more after each pass, hidden files or not
+        // (seguranca-execucoes): the inbox is compared without them.
+        if (id === "notifications.list") {
+          body = (body as { items: Array<{ kind: string }> }).items.filter((n) => n.kind !== "index");
         }
         out[id] = `${res.statusCode} ${JSON.stringify(body)}`.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>");
       }

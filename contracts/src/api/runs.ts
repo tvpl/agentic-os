@@ -38,7 +38,7 @@ const PromptRunFields = {
 
 export const CreateRunBodySchema = z.object({
   /** A client-chosen key that makes the request safe to repeat: the same key and body answer the same run. */
-  submissionId: z.string().uuid().optional(),
+  submissionId: z.guid().optional(),
   prompt: RunPrompt,
   ...PromptRunFields,
   /** Continue this conversation instead of starting a new one. */
@@ -192,7 +192,11 @@ export const runRoutes = {
       200: z.object({ runs: z.array(RunLaunchSchema) }),
       202: z.object({ runs: z.array(RunLaunchSchema) }),
     },
-    errors: [notFound("The run"), ...startErrors],
+    errors: [
+      err(403, "folder_hidden", "A device: the run uses a folder hidden from it"),
+      notFound("The run"),
+      ...startErrors,
+    ],
   }),
   "runs.children.list": route({
     method: "GET",
@@ -224,6 +228,7 @@ export const runRoutes = {
     scope: "run",
     params: UuidParams,
     responses: { 200: z.object({ cancelled: z.boolean() }) },
+    errors: [err(403, "folder_hidden", "A device: the run uses a folder hidden from it")],
   }),
   "runs.retry": route({
     method: "POST",
@@ -232,9 +237,10 @@ export const runRoutes = {
     tag: "runs",
     scope: "run",
     params: UuidParams,
-    body: z.object({ submissionId: z.string().uuid() }),
+    body: z.object({ submissionId: z.guid() }),
     responses: { 200: RunLaunchSchema, 202: RunLaunchSchema },
     errors: [
+      err(403, "folder_hidden", "A device: the run uses a folder hidden from it"),
       notFound("The run"),
       err(409, "request_unavailable", "This older run kept no complete request to repeat safely"),
       err(409, "skill_unavailable", "The skill the run used is no longer available"),
@@ -327,7 +333,7 @@ export const runRoutes = {
     scope: "run",
     params: UuidParams,
     body: z.object({
-      submissionId: z.string().uuid().optional(),
+      submissionId: z.guid().optional(),
       prompt: RunPrompt,
       mode: RunModeSchema.default("read_only"),
       effort: EffortLevel.optional(),

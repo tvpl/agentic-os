@@ -184,7 +184,19 @@ export async function triageSentinel(
   // The triage is an agent's run: what it is told does not name a folder hidden from agents (cerebro-memoria-confiavel,
   // round 1 finding 10), as a run's prompt and the routers do not.
   const paths = resolvePaths(deps.cwd);
-  const hide = citationRedactor(paths, resolveFolderAccess({ paths, settings }), "agents");
+  const access = resolveFolderAccess({ paths, settings });
+  const hide = citationRedactor(paths, access, "agents");
+  // A finding that quotes a run in a hidden folder is not triaged: the triage run and its row would repeat the text
+  // with nothing left to say where it came from (seguranca-execucoes).
+  const quotedRun = payload.messageParams?.runId;
+  if (typeof quotedRun === "string") {
+    const quoted = deps.db.prepare("SELECT cwd FROM runs WHERE id = ?").get(quotedRun) as
+      { cwd: string | null } | undefined;
+    const hidden = (["agents", "devices"] as const).some((who) =>
+      quoted?.cwd ? citationRedactor(paths, access, who).whole(quoted.cwd) : false,
+    );
+    if (hidden) return none("disabled");
+  }
   const prompt = buildTriagePrompt({
     ...payload,
     title: hide.text(payload.title),

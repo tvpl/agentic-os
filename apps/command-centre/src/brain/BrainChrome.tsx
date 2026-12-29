@@ -10,12 +10,15 @@ import {
   Diamond,
   Maximize2,
   Menu,
+  MessageSquare,
   Minus,
   Plus,
   RefreshCw,
   Scan,
+  ScrollText,
   Sparkles,
   Tv,
+  Users,
   X,
   Zap,
 } from "lucide-react";
@@ -102,6 +105,7 @@ const KIND_KEYS: Record<
 
 export function BrainChrome(p: BrainChromeProps) {
   const t = useT();
+  const { go } = useBrainMode();
   const inPanel = useContext(AppRouteContext) !== null;
   const { ui, patch, presenting, progress } = p;
 
@@ -180,6 +184,17 @@ export function BrainChrome(p: BrainChromeProps) {
             {/* The guided cleanup, at its step 1 (cerebro-faxina-guiada, amendment 11). */}
             <button className="btn sm" onClick={() => openCleanup()}>
               <Sparkles aria-hidden /> {t("cleanup.open.button")}
+            </button>
+            {/* "Perguntar" (cerebro-perguntar, design.md "Entradas"): before "Revisões (N)". */}
+            <button className="btn sm" onClick={() => go("ask")}>
+              <MessageSquare aria-hidden /> {t("ask.send")}
+            </button>
+            {/* "Entidades" (cerebro-entidades-resumos, design.md "Entradas"): right after "Perguntar". */}
+            <button className="btn sm" onClick={() => go("entities")}>
+              <Users aria-hidden /> {t("entities.title")}
+            </button>
+            <button className="btn sm" onClick={() => go("summaries")}>
+              <ScrollText aria-hidden /> {t("summaries.title")}
             </button>
             {/* "Revisões (N)" when something fell due (cerebro-natureza, amendment 10). */}
             <ReviewsButton />

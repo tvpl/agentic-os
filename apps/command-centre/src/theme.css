@@ -108,6 +108,8 @@
   /* opaque surfaces for panels that sit over live canvases (no backdrop-filter) */
   --surface: color-mix(in srgb, var(--bg-raise) 90%, var(--bg));
   --surface-2: color-mix(in srgb, var(--bg-raise-2) 92%, var(--bg));
+  /* the strong line of a quiet block (cerebro-perguntar design.md "Provocação"): the strong border of the theme */
+  --line-strong: var(--border-strong);
   /* chart marks (cerebro-paineis design.md "Cores dos gráficos"): one series per chart, never the accent; the same
      for every preset (amendment 23) */
   --chart-mark: #ea580c;
@@ -3637,6 +3639,24 @@ fieldset.field {
 }
 
 /* ---- service health banner (stale build / leftover processes) ---- */
+/* Above the bottom edge, out of the way of the chrome at the top; it never takes a click. */
+.hidden-folders-note {
+  position: fixed;
+  bottom: var(--s-2);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-chrome);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--warn);
+  font-size: var(--fs-3);
+  pointer-events: none;
+}
 .service-banner {
   position: fixed;
   top: 10px;

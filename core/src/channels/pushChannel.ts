@@ -7,6 +7,12 @@ import { toneAtLeast } from "./telegram.js";
 import { sendWebPush } from "./webpush.js";
 
 export interface PushChannelDeps {
+  /**
+   * The row a paired device's subscription is sent, or null to send it none (.specs/features/seguranca-execucoes, door 1):
+   * what is hidden from devices arrives as a notice with no content. Without it, or when it throws, a device's
+   * subscription receives nothing.
+   */
+  forDevice?: (row: NotificationRecord, deviceId: string) => NotificationRecord | null;
   getSettings: () => Settings;
   store: PushStore;
   fetchImpl?: typeof fetch;
@@ -40,6 +46,16 @@ export async function deliverPush(
   if (targets.length === 0) return { sent: 0, failed: 0, dropped: 0, skipped: "none" };
   const keys = deps.store.vapidKeys();
   const payload = pushPayload(row);
+  const payloadFor = (deviceId: string | null) => {
+    if (deviceId === null) return payload;
+    try {
+      const told = deps.forDevice?.(row, deviceId);
+      return told ? pushPayload(told) : null;
+    } catch (err) {
+      deps.onError?.((err as Error).message);
+      return null;
+    }
+  };
   const resolve = deps.resolveHost ?? systemResolver;
   let sent = 0;
   let failed = 0;
@@ -50,6 +66,8 @@ export async function deliverPush(
       // An endpoint the policy now refuses (it points inside) is dropped for good. A name that could not be
       // resolved right now (no network, a resolver that timed out) says nothing about where it points: it is a failed
       // delivery like any other, counted, and the subscription goes only after the usual run of failures.
+      const said = payloadFor(t.deviceId);
+      if (said === null) return;
       const found = await classifyPushEndpoint(t.sub.endpoint, resolve);
       if (found.verdict === "rejected") {
         dropped++;
@@ -61,7 +79,7 @@ export async function deliverPush(
         if (deps.store.markFailure(t.id)) dropped++;
         return;
       }
-      const r = await sendWebPush(t.sub, payload, {
+      const r = await sendWebPush(t.sub, said, {
         keys,
         subject: cfg.subject,
         urgency: row.tone === "danger" ? "high" : "normal",

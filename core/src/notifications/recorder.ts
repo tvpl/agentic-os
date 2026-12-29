@@ -106,6 +106,8 @@ export function installNotificationRecorder(
         "spentUsd",
         "budgetUsd",
         "reason",
+        // which routine a row is about, so that one whose folder is hidden is told to nobody who may not see it
+        "routineId",
       ] as const) {
         const value = payload[key];
         if (
@@ -232,6 +234,7 @@ export function toNotification(
         body: str(p.body),
         href: str(p.href) ?? "/",
         dedupeKey: str(p.dedupeKey),
+        runId: str(p.messageParams?.runId),
         ts,
       };
     }

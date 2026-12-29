@@ -177,6 +177,8 @@ export function repeatNotification(group: RepeatGroup, at = Date.now()): Notific
     body: `${group.count}× "${promptHead(group.prompt)}"`,
     href: `/skills?new=1&prompt=${encodeURIComponent(promptHead(group.prompt, 500))}`,
     dedupeKey: repeatDedupeKey(group.hash, at),
+    // the newest run of the group is the one whose prompt is quoted
+    runId: group.runIds[0] ?? null,
   };
 }
 

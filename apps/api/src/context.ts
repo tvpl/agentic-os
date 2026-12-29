@@ -1,9 +1,17 @@
+import type { NotificationRecord } from "@mordomo/contracts";
+import { accessView, deviceRedactor, toldRow } from "./access.js";
 import crypto from "node:crypto";
 import { DASHBOARD_ANSWER_SKILL } from "@mordomo/contracts";
 import type { HealthStatus, PermissionBroker, ProviderCapabilities, RunMode } from "@mordomo/core";
 import {
+  ASK_SKILL,
+  SUMMARY_SKILL,
+  SUGGESTIONS_SKILL,
   ConnectorDataCache,
   DashboardService,
+  EntityReader,
+  agentUsage,
+  recordAgentUsage,
   DashboardStore,
   MordomoEngine,
   ProviderSettingsSchema,
@@ -83,6 +91,87 @@ export interface AppContextOptions {
 const MEMORY_WRITES_PER_RUN = 100;
 const MEMORY_WRITES_PER_DAY = 500;
 
+/**
+ * The skill an ask runs (cerebro-perguntar, doors 1 and 2): whether it can run now (it exists, is enabled and is a
+ * memory skill of the settings), and its start, read-only like any skill run, which answers the run's id.
+ */
+export interface AskService {
+  available: () => boolean;
+  /** `startedBy`: who asked, the owner unless said (null: the service itself, as a routine). */
+  start: (input: {
+    inputs: Record<string, string>;
+    contextId?: string;
+    startedBy?: "owner" | null;
+  }) => string;
+}
+
+/** The skill a summary runs (cerebro-entidades-resumos, door 6): the same shape as the ask's. */
+export type SummaryService = AskService;
+
+/**
+ * The skill a batch of AI suggestions of entities runs (cerebro-entidades-resumos, door 9): the same shape as the ask's;
+ * the owner starts one (`POST /api/memory/entities/suggestions`), and only the service starts one on its own, at the end
+ * of an index pass (`scheduleSuggestionBatches`, from `startServer`).
+ */
+export type SuggestionService = AskService;
+
+/** The agents' usage record of an engine (door 7): add one read, and read what was recorded, `allow`'s paths only. */
+export interface AgentUsageRecorder {
+  record: (read: Parameters<typeof recordAgentUsage>[1]) => void;
+  read: (allow?: (absolute: string) => boolean) => ReturnType<typeof agentUsage>;
+}
+
+/**
+ * The one factory of the ask service and the usage recorder (cerebro-perguntar, C69): every `AppContext` builds them
+ * here, the service's, the CLI's (`mordomo mcp`) and the tests', so the routes never reach the record but through it.
+ */
+export function agentServices(
+  engine: Pick<MordomoEngine, "db" | "skills" | "execution" | "settings" | "events">,
+): {
+  ask: AskService;
+  usage: AgentUsageRecorder;
+  /** The entities by audience (cerebro-entidades-resumos, door 2): cached until a pass ends or a correction is written. */
+  entities: EntityReader;
+  /** The skill a summary runs (cerebro-entidades-resumos, door 6), as the ask's. */
+  summaries: SummaryService;
+  /** The skill a batch of AI suggestions of entities runs (cerebro-entidades-resumos, door 9), as the ask's. */
+  suggestions: SuggestionService;
+} {
+  /** A read-only memory skill the owner starts: whether it can run now, and its start. */
+  const memorySkill = (slug: string): AskService => ({
+    available: () => {
+      // A SKILL.md the safe reader refuses (a link out of skills/, a file too large) is a skill that cannot run.
+      let skill: ReturnType<typeof engine.skills.load>;
+      try {
+        skill = engine.skills.load(slug);
+      } catch {
+        return false;
+      }
+      return skill !== null && skill.enabled && engine.settings().memorySkills.includes(slug);
+    },
+    start: ({ inputs, contextId, startedBy }) =>
+      engine.execution.startSkill(
+        {
+          slug,
+          inputs,
+          ...(contextId !== undefined ? { contextId } : {}),
+          startedBy: startedBy === undefined ? "owner" : startedBy,
+        },
+        { folderCheck: "launch" },
+      ).runId,
+  });
+  return {
+    entities: new EntityReader(engine.db, engine.events),
+    ask: memorySkill(ASK_SKILL),
+    summaries: memorySkill(SUMMARY_SKILL),
+    suggestions: memorySkill(SUGGESTIONS_SKILL),
+    usage: {
+      record: (read) => recordAgentUsage(engine.db, read),
+      read: (allow) => agentUsage(engine.db, allow),
+    },
+  };
+}
+
 export class AppContext extends MordomoEngine {
   /** Telegram inbound poller; created and started by the server (needs the approval actions). */
   telegramPoller: TelegramPoller | null = null;
@@ -98,6 +187,24 @@ export class AppContext extends MordomoEngine {
 
   /** The dashboards: their files, their snapshots, one refresh at a time each, and the clock's tick. */
   readonly dashboards: DashboardService;
+
+  /**
+   * The skill an ask runs (cerebro-perguntar, doors 1 and 2): whether it can run now (it exists, is enabled and is a
+   * memory skill of the settings), and its start, read-only like any skill run, which answers the run's id.
+   */
+  readonly ask: AskService;
+
+  /** What the agents read (cerebro-perguntar, door 7): a read of the principal `mcp` or of a run's credential, recorded. */
+  readonly agentUsage: AgentUsageRecorder;
+
+  /** The entities the notes name, by audience (cerebro-entidades-resumos, door 2). */
+  readonly entities: EntityReader;
+
+  /** The skill a summary of an area or a context runs (cerebro-entidades-resumos, door 6). */
+  readonly summaries: SummaryService;
+
+  /** The skill a batch of AI suggestions of entities runs (cerebro-entidades-resumos, door 9). */
+  readonly suggestions: SuggestionService;
 
   private healthCache = new Map<ProviderId, { at: number; health: HealthStatus }>();
   private healthInFlight = new Map<ProviderId, Promise<HealthStatus>>();
@@ -152,6 +259,12 @@ export class AppContext extends MordomoEngine {
           ).runId,
       },
     });
+    const agents = agentServices(this);
+    this.ask = agents.ask;
+    this.agentUsage = agents.usage;
+    this.entities = agents.entities;
+    this.summaries = agents.summaries;
+    this.suggestions = agents.suggestions;
     this.unsubscribeCredentials = this.events.subscribe((e) => {
       if (e.type !== "run.finished") return;
       const runId = (e.payload as { runId?: string }).runId;
@@ -160,6 +273,12 @@ export class AppContext extends MordomoEngine {
   }
 
   private readonly unsubscribeCredentials: () => void;
+
+  /** Door 1 of seguranca-execucoes: a device's push is judged as its inbox is. */
+  protected override pushRowForDevice(row: NotificationRecord, deviceId: string): NotificationRecord | null {
+    const view = accessView(this, { kind: "device", deviceId });
+    return toldRow(deviceRedactor(this, view), row);
+  }
 
   /** Re-create the provider adapters from the settings on disk (binaryPath etc.). */
   override reloadAdapters(): void {

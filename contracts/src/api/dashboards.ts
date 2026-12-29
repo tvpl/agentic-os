@@ -242,7 +242,10 @@ function refuseUnknownKeys(raw: unknown, ctx: z.RefinementCtx): void {
     check(widget.options, Object.keys(WidgetOptionsSchema.shape), ["widgets", i, "options"]);
     const source = widget.source;
     const kind = isRecord(source) && typeof source.kind === "string" ? source.kind : undefined;
-    const member = kind !== undefined ? DashboardSourceSchema.optionsMap.get(kind) : undefined;
+    const member =
+      kind !== undefined
+        ? DashboardSourceSchema.options.find((option) => option.shape.kind.value === kind)
+        : undefined;
     if (member) check(source, Object.keys(member.shape), ["widgets", i, "source"]);
   });
 }
@@ -321,7 +324,7 @@ export const QuestionWidgetSchema = z.object({
   kind: z.enum(WIDGET_KINDS),
   title: z.string().min(1).max(DASHBOARD_TITLE_MAX),
   status: z.enum(["ok", "empty"]).optional(),
-  data: z.record(z.unknown()),
+  data: z.record(z.string(), z.unknown()),
   citations: z.array(QuestionCitationSchema),
 });
 

@@ -35,6 +35,8 @@ const DYNAMIC_PREFIXES: Record<string, string> = {
   "desktop.next.": "desktop/NowPanel.tsx: the next step (`${step}` and `${step}Body`)",
   "desktop.objectives.": "desktop/NowPanel.tsx: the status of the focused objective",
   "doctor.status.": "views/settings/diagnostics.tsx: the status of a check",
+  "mcp.kind.": "views/settings/AgentsMcp.tsx: the kind of an MCP tool (`read`, `propose`, `owner`)",
+  "mcp.tool.": "views/settings/AgentsMcp.tsx: the short description of an MCP tool, by its name",
   "gate.state.": "desktop/console/Console.tsx, ConsoleControls.tsx: the problem a provider has",
   "brain.index.phase.": "brain/BrainChrome.tsx: the phase of an index pass (`brain.index.phase.${phase}`)",
   "note.state.": "brain/NoteEditor.tsx: the state of the editor (`note.state.${kind}`)",
@@ -47,6 +49,8 @@ const DYNAMIC_PREFIXES: Record<string, string> = {
   "scene.skills.cat.": "nucleo/scenes/SkillsSceneFocus.tsx, SkillsSceneRing.tsx: the category of a skill",
   "scene.skills.mode.": "nucleo/scenes/SkillsSceneTools.tsx: the mode filter",
   "status.": "components/ui.tsx, desktop/SkillDeck.tsx: the status of a run",
+  "entities.tab.": "brain/entities/EntitiesView.tsx: the tab of a kind (`entities.tab.${kind}`)",
+  "entities.kind.": "brain/entities/EntitiesView.tsx: the chip of a kind (`entities.kind.${kind}`)",
 };
 
 const underAPrefix = (key: string) => Object.keys(DYNAMIC_PREFIXES).some((p) => key.startsWith(p));

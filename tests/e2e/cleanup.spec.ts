@@ -179,7 +179,7 @@ test("C51 the moldura: the selector's item after the actions separator and befor
   // when "Revisões" is absent).
   const row = page.locator(".brain-topbar-actions");
   const buttons = row.locator("button.btn.sm");
-  await expect(buttons).toHaveCount(4);
+  await expect(buttons).toHaveCount(7);
   await expect(buttons.nth(0)).toHaveAccessibleName("Atualizar índice");
   await expect(buttons.nth(1)).toHaveAccessibleName("Modo apresentação (p)");
   await expect(buttons.nth(2)).toHaveAccessibleName("Faxina");
@@ -189,13 +189,16 @@ test("C51 the moldura: the selector's item after the actions separator and befor
       b.classList.contains("os-chip") ? "chip" : (b.getAttribute("aria-label") ?? b.textContent!.trim()),
     ),
   );
-  expect(order.slice(0, 4)).toEqual([
+  expect(order.slice(0, 7)).toEqual([
     "Atualizar índice",
     "Modo apresentação (p)",
     "Faxina",
+    "Perguntar",
+    "Entidades",
+    "Resumos",
     "Revisão semanal",
   ]);
-  expect(order.slice(4).every((x) => x === "chip")).toBe(true);
+  expect(order.slice(7).every((x) => x === "chip")).toBe(true);
   const boxes = await Promise.all([0, 1, 2].map((i) => buttons.nth(i).boundingBox()));
   expect(boxes[0]!.x).toBeLessThan(boxes[1]!.x);
   expect(boxes[1]!.x).toBeLessThan(boxes[2]!.x);
@@ -237,7 +240,13 @@ test("C51 the Núcleo: Faxina the row of bs-menu-acts after Salvar como visão p
   await expect(acts.last()).toHaveText("Revisão semanal");
   const texts = await acts.allTextContents();
   expect(texts.at(-2)).toBe("Faxina");
-  expect(texts.at(-3)).toBe("Salvar como visão padrão");
+  // cerebro-perguntar and cerebro-entidades-resumos: the three rows of the brain sit between the two
+  expect(texts.slice(-6, -2)).toEqual([
+    "Salvar como visão padrão",
+    "Perguntar ao cérebro",
+    "Entidades",
+    "Resumos",
+  ]);
   await acts.nth(texts.length - 2).click();
   await stepIs(page, "Etapa 1 de 5 · Escopo");
   await chosen(page, ctx.name);

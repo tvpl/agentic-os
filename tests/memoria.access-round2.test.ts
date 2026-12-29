@@ -451,11 +451,10 @@ describe("C176 the counts a device is given", () => {
     expect(seen).toContain('"scanned":0');
     // nor the row of the inbox that says how many files the pass scanned
     expect(seen).not.toContain("scanned ·");
-    expect(
-      ((await w.call("GET", "/api/notifications", undefined, device)).body.items as Json[]).map(
-        (n) => n.kind,
-      ),
-    ).not.toContain("index");
+    const told = (await w.call("GET", "/api/notifications", undefined, device)).body.items as Json[];
+    const passes = told.filter((n) => n.kind === "index");
+    expect(passes.length).toBeGreaterThan(0);
+    for (const n of passes) expect(n).toMatchObject({ body: null, messageParams: null });
     expect(((await w.call("GET", "/api/notifications")).body.items as Json[]).map((n) => n.kind)).toContain(
       "index",
     );
@@ -472,7 +471,7 @@ describe("C176 the counts a device is given", () => {
 // ---- C177: the name of a hidden folder in what a sentinel says ----------------------------------------------------------
 
 describe("C177 the fs sentinel and a hidden indexed folder", () => {
-  it("C177 a row about a folder hidden from the devices is no row for a device, in the inbox, the sentinels and the stream; a visible folder's keeps its name; so does the owner's", async () => {
+  it("C177 a row about a folder hidden from the devices is a notice with no content for a device, in the inbox, the sentinels and the stream; a visible folder's keeps its name; so does the owner's", async () => {
     const w = await world("mordomo-round2-c177-");
     const cofre = w.indexedRoot("c177-cofre");
     const aberta = w.indexedRoot("c177-aberta");
@@ -493,8 +492,10 @@ describe("C177 the fs sentinel and a hidden indexed folder", () => {
     ).toBe(`3 files changed in ${name}`);
 
     const inbox = await w.call("GET", "/api/notifications", undefined, device);
-    expect((inbox.body.items as Json[]).map((n) => n.title)).toEqual([`2 files changed in ${open}`]);
-    expect(inbox.body.unread).toBe(1);
+    expect((inbox.body.items as Json[]).map((n) => n.title).sort()).toEqual(
+      [`2 files changed in ${open}`, "Hidden notification"].sort(),
+    );
+    expect(inbox.body.unread).toBe(2);
     expect(JSON.stringify(inbox.body)).not.toContain(name);
 
     const sentinels = await w.call("GET", "/api/sentinels", undefined, device);

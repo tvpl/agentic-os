@@ -73,7 +73,7 @@ export const RoutineSchema = z.object({
   /** Either a skill from the catalog or a free prompt. */
   skillSlug: z.string().nullable().default(null),
   prompt: z.string().nullable().default(null),
-  inputs: z.record(z.string()).default({}),
+  inputs: z.record(z.string(), z.string()).prefault({}),
   /** Schedule kind; v1 files (cron only) omit it. */
   kind: ScheduleKind.default("cron"),
   /** 5-field cron expression, evaluated in `timezone` (kind `cron`). */
@@ -142,8 +142,8 @@ export const RoutineStatusSchema = RoutineSchema.extend({
 export const RoutineSummarySchema = z.object({
   firedToday: z.number(),
   totalToday: z.number(),
-  byRunner: z.record(z.number()),
-  byKind: z.record(z.number()),
+  byRunner: z.record(z.string(), z.number()),
+  byKind: z.record(z.string(), z.number()),
 });
 
 export const SilentRoutineSchema = z.object({

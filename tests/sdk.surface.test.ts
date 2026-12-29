@@ -219,6 +219,48 @@ describe("S5 the surface is a closed list", () => {
         "testProvider",
         // cerebro-busca-significado, batch D: the recall with vectors, abstention and the reranker (doors 4 and 5)
         "hybridRecall",
+        // cerebro-perguntar, batch A: the ask's skill, its scope, the sentence rule and the answer's check (doors 1-3)
+        "ASK_SKILL",
+        "checkAskAnswer",
+        "countSentences",
+        "resolveAskScope",
+        // cerebro-perguntar, batch B: the agents' usage record and the CLIs' MCP connection (door 7)
+        "agentUsage",
+        "mcpClients",
+        "recordAgentUsage",
+        // cerebro-entidades-resumos, batch A: the entities by audience and the owner's corrections (doors 2 to 4)
+        "CorrectionError",
+        "EntityReader",
+        "correctionItem",
+        "entityDetail",
+        "listEntities",
+        "writeCorrection",
+        // cerebro-entidades-resumos, batch B: the tool entity finds an entity by a name's normalized form (door 7)
+        "entityNorm",
+        // and the co-mention edges the recall's graph reads, by audience (door 5)
+        "coMentionEdges",
+        // cerebro-entidades-resumos, batch C: a summary's scope and sources, its check, its runs and staleness (door 6)
+        "SUMMARY_SKILL",
+        "SummarySource",
+        "checkSummary",
+        "chooseSummarySources",
+        "judgeSummaryRun",
+        "resolveSummaryScope",
+        "sourceSha256",
+        "summaryRunOutcome",
+        "summaryScopeFiles",
+        "summaryState",
+        // cerebro-entidades-resumos, batch D: the AI suggestions, their batches and their check on read (doors 9, 10)
+        "SUGGESTIONS_SKILL",
+        "SUGGESTION_BATCH_INTERVAL_MS",
+        "CheckedSuggestion",
+        "batchOpen",
+        "batchOutcome",
+        "pendingSuggestions",
+        "recordSuggestionBatch",
+        "suggestionBatchFiles",
+        "suggestionBatches",
+        "suggestionKnown",
       ].sort(),
     );
   });

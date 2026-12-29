@@ -137,14 +137,14 @@ const CreateObjectiveBody = z.object({
       budgetUsd: z.number().min(0).nullable().optional(),
       retention: z.string().max(500).optional(),
     })
-    .default({}),
+    .prefault({}),
   steps: z
     .array(
       z.object({
-        id: z.string().uuid().optional(),
+        id: z.guid().optional(),
         title: z.string().min(1).max(200),
         request: RunRequestInputSchema,
-        dependencies: z.array(z.string().uuid()).max(100).default([]),
+        dependencies: z.array(z.guid()).max(100).default([]),
         resourceKeys: z.array(z.string().min(1).max(500)).max(100).default([]),
         expectedArtifacts: z.array(z.string().min(1).max(500)).max(100).default([]),
         priority: z.number().int().min(-100).max(100).default(0),
@@ -171,7 +171,7 @@ const SentinelStatusSchema = z.object({
   id: z.string(),
   enabled: z.boolean(),
   /** The configuration of this sentinel; its keys differ by sentinel. */
-  config: z.record(z.unknown()),
+  config: z.record(z.string(), z.unknown()),
   lastFiredAt: z.number().nullable(),
   lastTitle: z.string().nullable(),
   /** Folders the fs sentinel watches; empty for the others. */

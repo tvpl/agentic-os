@@ -200,6 +200,9 @@ test("the skill deck fans out over the voice line and closes with Escape", async
 });
 
 test("the field, the core and the iris are painted, not blank canvases", async ({ page }) => {
+  // A software renderer takes seconds to photograph an animated body: one look alone overran the 5 s of a poll on CI.
+  test.setTimeout(120_000);
+  const patient = { timeout: 30_000 };
   // Painting is the point: the full render profile, whatever the battery says.
   await page.addInitScript(() => localStorage.setItem("mordomo.renderProfile", "immersive"));
   await openShell(page, "/", { width: 1440, height: 900 });
@@ -219,11 +222,11 @@ test("the field, the core and the iris are painted, not blank canvases", async (
   // The agent's body (WebGL, or its 2D fallback) and its iris on the voice line.
   for (const body of [".nu-core-orb", ".nu-iris-orb"]) {
     await expect(page.locator(`${body} canvas`).first()).toBeVisible();
-    await expect.poll(() => entityPainted(page, body)).toBe(true);
+    await expect.poll(() => entityPainted(page, body), patient).toBe(true);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect.poll(() => lit("canvas.nu-field")).toBeGreaterThan(200);
-  await expect.poll(() => entityPainted(page, ".nu-core-orb")).toBe(true);
+  await expect.poll(() => entityPainted(page, ".nu-core-orb"), patient).toBe(true);
 });
 
 test("Portuguese notification opens its destination, not just its read state", async ({ page }) => {

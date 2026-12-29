@@ -73,6 +73,12 @@ const FORBIDDEN_PATH_ROUTES: ReadonlySet<string> = new Set([
   "POST /api/memory/cleanup/undo",
   "POST /api/memory/journal/append",
   "POST /api/memory/open",
+  // cerebro-entidades-resumos, door 6: a summary starts a run of brain-summarize, whose paths are resolved as any
+  // skill run's.
+  "POST /api/memory/summaries",
+  // cerebro-entidades-resumos, door 9: a batch of suggestions starts a run of brain-entities, whose paths are resolved
+  // as any skill run's.
+  "POST /api/memory/entities/suggestions",
   "POST /api/memory/routers",
   "POST /api/microapps/pixel/save",
   "POST /api/objectives/:id/dispatch",
@@ -173,8 +179,9 @@ export const COMMON_ERRORS: readonly CommonError[] = deepFreeze([
     status: 400,
     code: "validation",
     description:
-      "A part of the request does not satisfy the schema of the route; error.issues lists each one",
-    applies: reads,
+      "A part of the request does not satisfy the schema of the route; error.issues lists each one. Or, with the local token, an x-mordomo-as header whose value is not mcp",
+    // cerebro-perguntar, door 5: the gate reads `x-mordomo-as` before any route, so every guarded route can answer it.
+    applies: (route) => reads(route) || guarded(route),
   },
   {
     status: 400,

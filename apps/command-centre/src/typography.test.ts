@@ -276,6 +276,18 @@ const MICROCOPY: Record<string, string> = {
     "why a note is related, in 12px under its title (cerebro-vista-notas design.md, Painel da nota)",
   ".mf-dim":
     "what the unlinked mentions look for and how many are shown, in 12px under the list (cerebro-rituais design.md, Painel da nota - dobra Menções sem link)",
+  ".ask .ask-small":
+    "the view's secondary lines, in 12px as the design names each: the lede, the mode's hint, the hidden folders, where it looked, the reason, the run's cost, the provocation's kind and how the answer was made (cerebro-perguntar design.md, Vista - Perguntar)",
+  ".ask .ask-take-text":
+    "the owner's view, in 12px secondary, up to 6 lines (cerebro-perguntar design.md, Resposta)",
+  ".am-s":
+    "the tab's secondary lines, in 12px as the design names each: the connect line, where to paste, an unreadable file, the closing note, the tools' line and descriptions, a read path (cerebro-perguntar design.md, Aba - Agentes (MCP))",
+  ".ent-view .ent-small":
+    "the view's secondary lines, in 12px as the design names each: the support line, the aliases, the empty state's explanation, the suggestions card's text and state (cerebro-entidades-resumos design.md, Vista - Entidades)",
+  ".sum-view .sum-small":
+    "the view's secondary lines, in 12px as the design names each: the support line, the kind of the open scope, the reason of a failed run and how the summary was made (cerebro-entidades-resumos design.md, Vista - Resumos)",
+  ".ent-view .ent-mline":
+    "a mention's or an evidence's line, `linha 12 · ` and the excerpt in 12px (cerebro-entidades-resumos design.md, Painel da entidade and Sugestões)",
   ".file-path": "a file path",
   ".microapp-row .ma-desc": "a file path (the row's `rel`)",
   ".run-id": "a run id",

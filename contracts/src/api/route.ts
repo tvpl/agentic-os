@@ -84,7 +84,7 @@ export function binary(contentTypes: readonly string[], description: string): Ra
 }
 
 export function isRawResponse(spec: ResponseSpec): spec is RawResponse {
-  return typeof spec === "object" && spec !== null && "raw" in spec && !("_def" in spec);
+  return typeof spec === "object" && spec !== null && "raw" in spec && !("_zod" in spec);
 }
 
 // ---- types derived from an entry ------------------------------------------------------------------------------

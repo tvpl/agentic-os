@@ -36,9 +36,9 @@ export const StartPromptSchema = z
     mode: z.enum(["read_only", "write"]).default("read_only"),
     cwd: z.string().optional(),
     timeoutMs: Timeout.optional(),
-    sessionId: z.string().uuid().optional(),
-    parentRunId: z.string().uuid().optional(),
-    submissionId: z.string().uuid().optional(),
+    sessionId: z.guid().optional(),
+    parentRunId: z.guid().optional(),
+    submissionId: z.guid().optional(),
     contextId: ContextId.optional(),
   })
   .strict();
@@ -48,7 +48,7 @@ export const StartSkillSchema = z
     // Not held to the id pattern here: the catalog answers an unknown or malformed slug with 404, as it always did.
     slug: z.string().min(1).max(200),
     startedBy: StartedBy,
-    inputs: z.record(z.string()).default({}),
+    inputs: z.record(z.string(), z.string()).prefault({}),
     provider: ProviderId.optional(),
     model: z.string().nullable().optional(),
     effort: EffortLevel.optional(),
@@ -60,7 +60,7 @@ export const StartSkillSchema = z
 
 export const RetrySchema = z
   .object({
-    submissionId: z.string().uuid(),
+    submissionId: z.guid(),
     startedBy: StartedBy,
   })
   .strict();

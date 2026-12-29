@@ -1,3 +1,4 @@
+import type { NotificationRecord } from "@mordomo/contracts";
 import path from "node:path";
 import {
   HIDDEN_PATH_TEXT,
@@ -20,8 +21,8 @@ import type { Principal } from "./routes/common.js";
 
 /**
  * What a request may read, by who made it (.specs/features/cerebro-memoria-confiavel, door 12): a paired device reads
- * as `devices`, a run's own credential as `agents`, and the owner (and the permission broker, which reads nothing) as
- * before. Every read route takes its settings, its stored-row filter and its read scopes from here, so a folder hidden
+ * as `devices`, a run's own credential and `mordomo mcp` (cerebro-perguntar, door 5) as `agents`, and the owner (and
+ * the permission broker, which reads nothing) as before. Every read route takes its settings, its stored-row filter and its read scopes from here, so a folder hidden
  * from the caller is left out by the same filter that leaves out the owner's excludes.
  */
 export interface AccessView {
@@ -54,15 +55,19 @@ export interface AccessView {
 
 export function audienceOf(principal: Principal | null | undefined): "devices" | "agents" | null {
   if (principal?.kind === "device") return "devices";
-  if (principal?.kind === "run") return "agents";
+  if (principal?.kind === "run" || principal?.kind === "mcp") return "agents";
   return null;
 }
 
 export function accessView(ctx: AppContext, principal: Principal | null | undefined): AccessView {
+  return audienceView(ctx, audienceOf(principal));
+}
+
+/** What an audience may read (`null`: the owner), whoever reads for it (cerebro-perguntar: an ask reads as agents). */
+export function audienceView(ctx: AppContext, audience: "devices" | "agents" | null): AccessView {
   const base = ctx.settings();
   const env = { paths: ctx.paths, settings: base };
   const access = resolveFolderAccess(env);
-  const audience = audienceOf(principal);
   const settings = audience === null ? base : accessSettings(env, audience, access);
   const denied = audience === null ? [] : deniedDirs(ctx.paths, audience);
   return {
@@ -219,10 +224,12 @@ export interface DeviceRedactor {
 
 export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedactor {
   const settings = ctx.settings();
-  const restricts = view.access.restricts("devices");
+  // The audience judged: a device's view, or the agents' one for the principal `mcp` (seguranca-execucoes, door 3).
+  const audience = view.audience ?? "devices";
+  const restricts = view.access.restricts(audience);
   // With a list that could not be read every path is hidden from devices; free text is judged inside the places a file
   // of the owner can be (the home, the indexed folders), so `/api/…` or `/brain/…` stay as they are.
-  const everywhere = view.access.entries.some((e) => e.all && e.devices === "hide");
+  const everywhere = view.access.entries.some((e) => e.all && e[audience] === "hide");
   const places = [ctx.paths.home, ...settings.indexedFolders.map((f) => f.path)].flatMap((p) => [
     path.resolve(p),
     realpathLenient(p),
@@ -233,11 +240,19 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     return view.hidden(absolute);
   };
   // The ways a hidden folder is written in a citation (round 1, finding 5): `core/src/memory/citations.ts`.
-  const citations = citationRedactor(ctx.paths, view.access, "devices");
+  const citations = citationRedactor(ctx.paths, view.access, audience);
   /** A link of the screens (`#/brain/notes?open=…`, `/brain/reviews?path=…`) that opens a hidden file. */
   const linkHidden = (input: string): boolean => {
     const query = input.includes("?") ? input.slice(input.indexOf("?") + 1) : "";
     const params = new URLSearchParams(query);
+    // A reminder's link names the note it quotes by its id in the index; one no longer there is hidden while any
+    // folder is (fail closed).
+    const sel = /^#?\/brain\?/.test(input) ? params.get("sel") : null;
+    if (sel !== null && /^\d+$/.test(sel)) {
+      const file = ctx.db.prepare("SELECT path FROM files WHERE id = ?").get(Number(sel)) as
+        { path: string } | undefined;
+      if (file ? hiddenPath(file.path) : restricts) return true;
+    }
     return ["path", "open"].some((key) => {
       const v = params.get(key);
       return v !== null && ((path.isAbsolute(v) && hiddenPath(v)) || citations.whole(v));
@@ -268,8 +283,16 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
    */
   const aboutHidden = (item: unknown): boolean => {
     if (item === null || typeof item !== "object") return false;
-    const folder = ((item as { messageParams?: { folder?: unknown } | null }).messageParams ?? {}).folder;
-    return typeof folder === "string" && hiddenPath(folder);
+    const about = item as { routineId?: unknown; messageParams?: Record<string, unknown> | null };
+    const { folder, routineId: named, runId } = about.messageParams ?? {};
+    if (typeof runId === "string" && hiddenRun(runId)) return true;
+    if (typeof folder === "string" && hiddenPath(folder)) return true;
+    // A routine's name and summary are about its working folder; a routine no longer there fails closed.
+    const routineId = typeof named === "string" ? named : about.routineId;
+    if (typeof routineId !== "string") return false;
+    const routine = ctx.routines.get(routineId);
+    if (!routine) return restricts;
+    return Boolean(routine.workingDir && hiddenPath(routine.workingDir));
   };
   const value = <T>(input: T): T => {
     const walk = (node: unknown): unknown => {
@@ -294,10 +317,19 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     if (!run) hidden = restricts;
     else {
       const inputs = run.request?.kind === "skill" ? run.request.inputs : {};
+      // A triage run quotes what a sentinel found, and nothing kept with it says where that text came from: while a
+      // folder is hidden it, and the row it writes, count as hidden (seguranca-execucoes, AC 21).
+      // Retrying one keeps the prompt and points at it (`parentRunId`), so the copy counts as it does.
+      const parent = run.parentRunId ? ctx.runs.get(run.parentRunId) : null;
       hidden =
+        ((run.origin === "sentinel" || parent?.origin === "sentinel") && restricts) ||
         (run.cwd !== null && hiddenPath(run.cwd)) ||
+        // An input may name several files, one per line (a summary's `sources`, a batch's `files`): the run is hidden
+        // when any of them is, not only the first.
         Object.values(inputs).some(
-          (v) => typeof v === "string" && path.isAbsolute(v.trim()) && hiddenPath(v.trim()),
+          (v) =>
+            typeof v === "string" &&
+            v.split(/\r?\n/).some((line) => path.isAbsolute(line.trim()) && hiddenPath(line.trim())),
         );
     }
     runHidden.set(runId, hidden);
@@ -307,6 +339,21 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     const payload = (approval?.payload ?? {}) as { runId?: unknown; input?: { cwd?: unknown } };
     if (typeof payload.runId === "string" && hiddenRun(payload.runId)) return true;
     return typeof payload.input?.cwd === "string" && hiddenPath(payload.input.cwd);
+  };
+  /**
+   * A row that quotes a prompt or a routine and does not say which: written before the rows recorded it. It cannot be
+   * judged, so it counts as hidden while a folder is (fail closed).
+   */
+  const ofUnknownOrigin = (n: {
+    kind?: string;
+    runId?: string | null;
+    dedupeKey?: string | null;
+    messageParams?: Record<string, unknown> | null;
+  }): boolean => {
+    const key = n.dedupeKey ?? "";
+    if (key.startsWith("repeat:") || key.startsWith("sentinel:repeatedFailure:")) return !n.runId;
+    if (n.kind !== "routine" && !key.startsWith("sentinel:silentRoutine:")) return false;
+    return !n.runId && typeof n.messageParams?.routineId !== "string";
   };
   const hiddenNotification = (n: {
     kind?: string;
@@ -318,6 +365,7 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     // The row that says an index pass ended counts every file, the hidden ones included.
     if (n.kind === "index" && view.ownIndex()) return true;
     if (aboutHidden(n)) return true;
+    if (restricts && ofUnknownOrigin(n)) return true;
     if (n.runId && hiddenRun(n.runId)) return true;
     if (n.approvalId) {
       const approval = ctx.approvals.get(n.approvalId);
@@ -332,7 +380,7 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
     if (event.type.startsWith("notification.") && typeof p.id === "string" && "title" in p) {
       return hiddenNotification(p as Parameters<typeof hiddenNotification>[0]);
     }
-    if (event.type === "sentinel.fired" && aboutHidden(p)) return true;
+    if ((event.type === "sentinel.fired" || event.type === "routine.alert") && aboutHidden(p)) return true;
     if (event.type.startsWith("approval.") && typeof p.id === "string") {
       const approval = ctx.approvals.get(p.id);
       return approval ? hiddenApproval(approval) : restricts;
@@ -369,4 +417,37 @@ export function deviceRedactor(ctx: AppContext, view: AccessView): DeviceRedacto
 /** The redactor of a paired device's request, or null for any other caller. */
 export function redactorFor(ctx: AppContext, principal: Principal | null | undefined): DeviceRedactor | null {
   return principal?.kind === "device" ? deviceRedactor(ctx, accessView(ctx, principal)) : null;
+}
+
+/**
+ * What a hidden row of the inbox is told as (seguranca-execucoes, door 2): nothing goes missing in silence, and nothing of
+ * the row but its place, its kind, its tone and whether it was read is said.
+ */
+export function hiddenNotice(n: NotificationRecord): NotificationRecord {
+  return {
+    id: n.id,
+    kind: n.kind,
+    tone: n.tone,
+    ts: n.ts,
+    read: n.read,
+    title: "Hidden notification",
+    body: "This notice is about a hidden folder. Open MordomoOS on the computer to read it.",
+    messageKey: "notification.hidden",
+    messageParams: null,
+    href: null,
+    approvalId: null,
+    runId: null,
+    dedupeKey: null,
+  };
+}
+
+/**
+ * A row of the inbox as the redactor's audience is told it. The row that says an index pass ended is about no hidden
+ * folder but counts every file: it is told without its counts.
+ */
+export function toldRow(redactor: DeviceRedactor, row: NotificationRecord): NotificationRecord {
+  // `hides` is the devices' own index; for the agents' audience what counts is that something is hidden from them.
+  if (row.kind === "index" && (redactor.hides || redactor.restricts))
+    return redactor.value({ ...row, body: null, messageParams: null });
+  return redactor.hiddenNotification(row) ? hiddenNotice(row) : redactor.value(row);
 }

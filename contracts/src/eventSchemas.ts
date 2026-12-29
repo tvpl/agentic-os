@@ -49,7 +49,7 @@ const SentinelFiredSchema = z.object({
     "proposalsPending",
     "weeklyReview",
   ]),
-  messageParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  messageParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
   title: z.string(),
   body: z.string(),
   severity: z.enum(["info", "warn", "danger"]),
@@ -228,13 +228,16 @@ const RunStateFrame = z.object({
 const RUN_FRAMES_V1 = [
   ...RunEventSchema.options.map((option) => option.extend({ v: z.literal(1) })),
   RunStateFrame.extend({ v: z.literal(1) }),
-] as unknown as [z.AnyZodObject, ...z.AnyZodObject[]];
+] as unknown as [z.ZodObject, ...z.ZodObject[]];
 
 export const RunFrameSchema = z.discriminatedUnion("type", RUN_FRAMES_V1);
 
 /** The schema of each frame type at each version, in the order of `RUN_FRAME_TYPES`. */
 export const RUN_FRAME_SCHEMAS = Object.fromEntries(
-  RUN_FRAMES_V1.map((schema) => [(schema.shape.type as z.ZodLiteral<string>).value, { 1: schema }]),
+  RUN_FRAMES_V1.map((schema) => [
+    (schema.shape.type as unknown as z.ZodLiteral<string>).value,
+    { 1: schema },
+  ]),
 ) as unknown as { readonly [K in RunFrameType]: { readonly [version: number]: z.ZodTypeAny } };
 
 export { RUN_FRAME_VERSIONS, classifyRunFrame };

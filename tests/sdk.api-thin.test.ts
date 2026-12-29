@@ -1562,6 +1562,220 @@ describe("S3 the API and the CLI start nothing of their own", () => {
       base: ["    expect(operations).toBe(171);"],
       head: ["    expect(operations).toBe(173);"],
     },
+    // cerebro-perguntar, batch A, added POST /api/memory/ask, GET /api/memory/ask and GET /api/memory/ask/:id (owner,
+    // door 1). Each amends the head of cerebro-busca-significado C's amendments above.
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar A: the three ask routes under /api",
+      base: ["    expect(routes).toHaveLength(171);"],
+      head: ["    expect(routes).toHaveLength(174);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar A: owners and scoped routes, with the three ask routes",
+      base: ["    expect([owners, scoped]).toEqual([94, 77]);"],
+      head: ["    expect([owners, scoped]).toEqual([97, 77]);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar A: the registered routes, with the three ask routes",
+      base: ["    expect(Object.keys(registered)).toHaveLength(171);"],
+      head: ["    expect(Object.keys(registered)).toHaveLength(174);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar A: the routes of each scope, with the three ask routes",
+      times: 2,
+      base: ["toEqual({ owner: 94, monitor: 33, content: 37, run: 6, approve: 1 });"],
+      head: ["toEqual({ owner: 97, monitor: 33, content: 37, run: 6, approve: 1 });"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar A: the routes after the pairing passes, with the three ask routes",
+      base: ["    expect(apiRoutes()).toHaveLength(171);"],
+      head: ["    expect(apiRoutes()).toHaveLength(174);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar A: the operations of the route document, with the three ask routes",
+      base: ["    expect(operations).toBe(173);"],
+      head: ["    expect(operations).toBe(176);"],
+    },
+    // cerebro-perguntar, batch B, added GET /api/mcp (owner, door 7). Each amends the head of batch A's amendments above.
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar B: GET /api/mcp under /api",
+      base: ["    expect(routes).toHaveLength(174);"],
+      head: ["    expect(routes).toHaveLength(175);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar B: owners and scoped routes, with GET /api/mcp",
+      base: ["    expect([owners, scoped]).toEqual([97, 77]);"],
+      head: ["    expect([owners, scoped]).toEqual([98, 77]);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar B: the registered routes, with GET /api/mcp",
+      base: ["    expect(Object.keys(registered)).toHaveLength(174);"],
+      head: ["    expect(Object.keys(registered)).toHaveLength(175);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar B: the routes of each scope, with GET /api/mcp",
+      times: 2,
+      base: ["toEqual({ owner: 97, monitor: 33, content: 37, run: 6, approve: 1 });"],
+      head: ["toEqual({ owner: 98, monitor: 33, content: 37, run: 6, approve: 1 });"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar B: the routes after the pairing passes, with GET /api/mcp",
+      base: ["    expect(apiRoutes()).toHaveLength(174);"],
+      head: ["    expect(apiRoutes()).toHaveLength(175);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-perguntar B: the operations of the route document, with GET /api/mcp",
+      base: ["    expect(operations).toBe(176);"],
+      head: ["    expect(operations).toBe(177);"],
+    },
+    // cerebro-entidades-resumos, batch A, added migration 35, GET /api/memory/entities and GET
+    // /api/memory/entities/:key (content, door 4) and POST /api/memory/entities/corrections (owner, door 3). Each amends
+    // the head of the amendments above.
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: entidades-resumos after section-vectors",
+      base: ['        "section-vectors",', "      ]);"],
+      head: ['        "section-vectors",', '        "entidades-resumos",', "      ]);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: the three entity routes under /api",
+      base: ["    expect(routes).toHaveLength(175);"],
+      head: ["    expect(routes).toHaveLength(178);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: owners and scoped routes, with the three entity routes",
+      base: ["    expect([owners, scoped]).toEqual([98, 77]);"],
+      head: ["    expect([owners, scoped]).toEqual([99, 79]);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: the registered routes, with the three entity routes",
+      base: ["    expect(Object.keys(registered)).toHaveLength(175);"],
+      head: ["    expect(Object.keys(registered)).toHaveLength(178);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: the routes of each scope, with the three entity routes",
+      times: 2,
+      base: ["toEqual({ owner: 98, monitor: 33, content: 37, run: 6, approve: 1 });"],
+      head: ["toEqual({ owner: 99, monitor: 33, content: 39, run: 6, approve: 1 });"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: the routes after the pairing passes, with the three entity routes",
+      base: ["    expect(apiRoutes()).toHaveLength(175);"],
+      head: ["    expect(apiRoutes()).toHaveLength(178);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos A: the operations of the route document, with the three entity routes",
+      base: ["    expect(operations).toBe(177);"],
+      head: ["    expect(operations).toBe(180);"],
+    },
+    // cerebro-entidades-resumos, batch B: a run's own credential reads the two entity routes (door 4).
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos B: the run's read routes gain the two entity reads",
+      base: ['      "GET /api/memory/maps",', "    ];"],
+      head: [
+        '      "GET /api/memory/maps",',
+        "      // cerebro-entidades-resumos, door 4: the entities, read as agents read",
+        '      "GET /api/memory/entities",',
+        '      "GET /api/memory/entities/:key",',
+        "    ];",
+      ],
+    },
+    // cerebro-entidades-resumos, batch C, added GET /api/memory/summaries and GET /api/memory/summaries/:kind/:id
+    // (content) and POST /api/memory/summaries (owner, door 6). Each amends the head of the amendments above.
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos C: the three summary routes under /api",
+      base: ["    expect(routes).toHaveLength(178);"],
+      head: ["    expect(routes).toHaveLength(181);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos C: owners and scoped routes, with the three summary routes",
+      base: ["    expect([owners, scoped]).toEqual([99, 79]);"],
+      head: ["    expect([owners, scoped]).toEqual([100, 81]);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos C: the registered routes, with the three summary routes",
+      base: ["    expect(Object.keys(registered)).toHaveLength(178);"],
+      head: ["    expect(Object.keys(registered)).toHaveLength(181);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos C: the routes of each scope, with the three summary routes",
+      times: 2,
+      base: ["toEqual({ owner: 99, monitor: 33, content: 39, run: 6, approve: 1 });"],
+      head: ["toEqual({ owner: 100, monitor: 33, content: 41, run: 6, approve: 1 });"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos C: the routes after the pairing passes, with the three summary routes",
+      base: ["    expect(apiRoutes()).toHaveLength(178);"],
+      head: ["    expect(apiRoutes()).toHaveLength(181);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos C: the operations of the route document, with the three summary routes",
+      base: ["    expect(operations).toBe(180);"],
+      head: ["    expect(operations).toBe(183);"],
+    },
+    // cerebro-entidades-resumos, batch D, added GET and POST /api/memory/entities/suggestions (owner, door 9). Each
+    // amends the head of the amendments above.
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos D: the two suggestion routes under /api",
+      base: ["    expect(routes).toHaveLength(181);"],
+      head: ["    expect(routes).toHaveLength(183);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos D: owners and scoped routes, with the two suggestion routes",
+      base: ["    expect([owners, scoped]).toEqual([100, 81]);"],
+      head: ["    expect([owners, scoped]).toEqual([102, 81]);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos D: the registered routes, with the two suggestion routes",
+      base: ["    expect(Object.keys(registered)).toHaveLength(181);"],
+      head: ["    expect(Object.keys(registered)).toHaveLength(183);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos D: the routes of each scope, with the two suggestion routes",
+      times: 2,
+      base: ["toEqual({ owner: 100, monitor: 33, content: 41, run: 6, approve: 1 });"],
+      head: ["toEqual({ owner: 102, monitor: 33, content: 41, run: 6, approve: 1 });"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos D: the routes after the pairing passes, with the two suggestion routes",
+      base: ["    expect(apiRoutes()).toHaveLength(181);"],
+      head: ["    expect(apiRoutes()).toHaveLength(183);"],
+    },
+    {
+      suite: "tests/device-scopes.test.ts",
+      why: "cerebro-entidades-resumos D: the operations of the route document, with the two suggestion routes",
+      base: ["    expect(operations).toBe(183);"],
+      head: ["    expect(operations).toBe(185);"],
+    },
   ];
 
   function amended(suite: string, comparableBase: string): string {

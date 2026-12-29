@@ -99,7 +99,7 @@ export class PushStore {
    * Full subscriptions (with keys) for delivery only. One that a paired device registered and that device no longer
    * counts for (revoked, expired, or without `content`) is deleted here instead of delivered to.
    */
-  targets(): Array<{ id: string; sub: PushSubscriptionJson }> {
+  targets(): Array<{ id: string; sub: PushSubscriptionJson; deviceId: string | null }> {
     const rows = this.db
       .prepare("SELECT id, endpoint, p256dh, auth, device_id FROM push_subscriptions")
       .all() as Array<{
@@ -117,6 +117,7 @@ export class PushStore {
     return live.map((r) => ({
       id: r.id,
       sub: { endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } },
+      deviceId: r.device_id,
     }));
   }
 

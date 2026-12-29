@@ -13,7 +13,7 @@ export const IdParam = z
   .regex(ID_RE, "must be 1-81 characters of letters, digits, '.', '_' or '-'")
   .refine((v) => !v.includes(".."), { message: "must not contain '..'" });
 
-export const UuidParam = z.string().uuid();
+export const UuidParam = z.guid();
 
 export const BackupNameParam = z.string().regex(/^full-[A-Za-z0-9-]{1,80}$/, "invalid backup name");
 
@@ -53,11 +53,7 @@ export const QueryFlag = z.preprocess(
       ? FLAG_VALUES[value as keyof typeof FLAG_VALUES]
       : value,
   z.boolean().optional(),
-) as unknown as z.ZodType<
-  boolean | undefined,
-  z.ZodTypeDef,
-  boolean | "1" | "true" | "0" | "false" | undefined
->;
+) as unknown as z.ZodOptional<z.ZodType<boolean, boolean | "1" | "true" | "0" | "false">>;
 
 /** The texts a `QueryFlag` accepts. */
 export const QUERY_FLAG_TEXTS = ["1", "true", "0", "false"] as const;

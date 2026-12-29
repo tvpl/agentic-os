@@ -165,7 +165,10 @@ describe("S1 the route table and the registration", () => {
     // cerebro-rituais, batch A: the weekly review's list and loop decisions, and POST /api/memory/tasks (164 -> 167);
     // batch B: the week's archive and its finish (167 -> 169); batch C: the unlinked mentions and "Linkar" (169 -> 171);
     // cerebro-busca-significado batch C: the model catalog and its downloads (171 -> 173)
-    expect(entries).toHaveLength(173);
+    // cerebro-perguntar batch A: the ask, its list and one ask (173 -> 176); batch B: GET /api/mcp (176 -> 177)
+    // cerebro-entidades-resumos batch A: the entities, one entity and the owner's corrections (177 -> 180); batch C: the
+    // summaries, one summary and a summary's start (180 -> 183); batch D: the suggestions and a batch's start (183 -> 185)
+    expect(entries).toHaveLength(185);
     for (const [key, want] of Object.entries(CEREBRO_V2_ROUTES)) {
       const entry = API[want.id];
       expect(entry, key).toBeDefined();
@@ -218,10 +221,10 @@ describe("S1 the route table and the registration", () => {
     try {
       const router = app.apiRoutes.map((r) => `${r.method} ${r.url}`).sort();
       const table = entries.map(([, e]) => routeKey(e)).sort();
-      expect(router).toHaveLength(173);
+      expect(router).toHaveLength(185);
       expect(table).toEqual(router);
-      expect(new Set(table).size).toBe(173);
-      expect(new Set(entries.map(([id]) => id)).size).toBe(173);
+      expect(new Set(table).size).toBe(185);
+      expect(new Set(entries.map(([id]) => id)).size).toBe(185);
       for (const [id, entry] of entries) {
         expect(id, id).toMatch(/^[a-zA-Z]+(\.[a-zA-Z]+)+$/);
         expect(entry.summary.length, `${id} summary`).toBeGreaterThan(8);
@@ -255,8 +258,12 @@ describe("S1 the route table and the registration", () => {
       // (owner); cerebro-rituais batch A, the weekly review's list and loop decisions and POST /api/memory/tasks (owner),
       // and batch B, the week's archive and its finish (owner), and batch C, the unlinked mentions (content) and
       // "Linkar" (owner)
-      // and cerebro-busca-significado C, the two embedder routes (owner)
-      expect(counts).toEqual({ owner: 94, monitor: 33, content: 37, run: 6, approve: 1, public: 2 });
+      // and cerebro-busca-significado C, the two embedder routes (owner), and cerebro-perguntar A, the three ask routes
+      // (owner), and its batch B, GET /api/mcp (owner)
+      // and cerebro-entidades-resumos A, the entities and one entity (content) and the corrections (owner), and its
+      // batch C, the summaries and one summary (content) and a summary's start (owner), and its batch D, the suggestions
+      // and a batch's start (owner)
+      expect(counts).toEqual({ owner: 102, monitor: 33, content: 41, run: 6, approve: 1, public: 2 });
       expect(entries.filter(([, e]) => e.public && e.scope !== undefined)).toEqual([]);
 
       expect(
@@ -472,6 +479,8 @@ describe("S1 the route table and the registration", () => {
     "GET /api/memory/status": ["query"],
     // cerebro-rituais: the weekly review's list takes only an optional context, as the status does
     "GET /api/memory/weekly-review": ["query"],
+    // cerebro-entidades-resumos: one entity takes only an optional context, as the status does
+    "GET /api/memory/entities/:key": ["query"],
     "GET /api/providers": ["query"],
     "GET /api/runs/:id/stream": ["query"],
     "GET /api/sync/plan": ["query"],
@@ -793,7 +802,7 @@ describe("S2 the real answer is checked", () => {
     // A route with no scenario, or a scenario for no route: both are a hole in this proof.
     expect(Object.keys(SCENARIOS).sort()).toEqual(router);
     expect(Object.keys(SCENARIOS).sort()).toEqual(tabled);
-    expect(results).toHaveLength(173);
+    expect(results).toHaveLength(185);
     const problems: string[] = [];
     for (const { key, entry, answer, id } of results) {
       const scenario = SCENARIOS[key]!;
@@ -884,38 +893,42 @@ describe("S2 the real answer is checked", () => {
     // `parse` fills a `.default()` or a `.catch()` in, so a body that lacks the key still parses. A response is the
     // output type: the key is always there, and its absence is a departure. For every real answer of a route whose
     // schema has such keys, remove each of them in turn (at any depth the answer reaches) and the check must object.
-    const kind = (schema: z.ZodTypeAny) => (schema._def as { typeName: string }).typeName;
-    const filled = (schema: z.ZodTypeAny): boolean => {
-      const def = schema._def as { typeName: string; innerType?: z.ZodTypeAny; schema?: z.ZodTypeAny };
-      if (def.typeName === "ZodDefault" || def.typeName === "ZodCatch") return true;
-      if (def.typeName === "ZodEffects") return filled(def.schema!);
-      if (def.typeName === "ZodOptional" || def.typeName === "ZodNullable") return filled(def.innerType!);
+    type Def = { type: string; [key: string]: unknown };
+    const defOf = (schema: z.ZodType): Def => schema._zod.def as unknown as Def;
+    const filled = (schema: z.ZodType): boolean => {
+      const def = defOf(schema);
+      if (["default", "prefault", "catch"].includes(def.type)) return true;
+      if (def.type === "pipe") return filled(def.out as z.ZodType) || filled(def.in as z.ZodType);
+      if (def.type === "optional" || def.type === "nullable") return filled(def.innerType as z.ZodType);
       return false;
     };
     const paths: Array<Array<string | number>> = [];
-    const walk = (schema: z.ZodTypeAny, value: unknown, at: Array<string | number>): void => {
-      const def = schema._def as Record<string, unknown>;
-      switch (kind(schema)) {
-        case "ZodDefault":
-        case "ZodCatch":
-        case "ZodOptional":
-        case "ZodNullable":
-          return value == null ? undefined : walk(def.innerType as z.ZodTypeAny, value, at);
-        case "ZodEffects":
-          return walk(def.schema as z.ZodTypeAny, value, at);
-        case "ZodArray":
+    const walk = (schema: z.ZodType, value: unknown, at: Array<string | number>): void => {
+      const def = defOf(schema);
+      switch (def.type) {
+        case "default":
+        case "prefault":
+        case "catch":
+        case "optional":
+        case "nullable":
+          return value == null ? undefined : walk(def.innerType as z.ZodType, value, at);
+        case "pipe": {
+          const out = def.out as z.ZodType;
+          return walk((defOf(out).type === "transform" ? def.in : out) as z.ZodType, value, at);
+        }
+        case "array":
           return Array.isArray(value)
-            ? value.slice(0, 2).forEach((item, i) => walk(def.type as z.ZodTypeAny, item, [...at, i]))
+            ? value.slice(0, 2).forEach((item, i) => walk(def.element as z.ZodType, item, [...at, i]))
             : undefined;
-        case "ZodRecord":
+        case "record":
           return typeof value === "object" && value
             ? Object.entries(value)
                 .slice(0, 2)
-                .forEach(([k, v]) => walk(def.valueType as z.ZodTypeAny, v, [...at, k]))
+                .forEach(([k, v]) => walk(def.valueType as z.ZodType, v, [...at, k]))
             : undefined;
-        case "ZodObject": {
+        case "object": {
           if (typeof value !== "object" || value === null || Array.isArray(value)) return;
-          const shape = (def.shape as () => Record<string, z.ZodTypeAny>)();
+          const shape = def.shape as Record<string, z.ZodType>;
           for (const [key, child] of Object.entries(shape)) {
             if (!(key in value)) continue;
             if (filled(child)) paths.push([...at, key]);
@@ -923,9 +936,8 @@ describe("S2 the real answer is checked", () => {
           }
           return;
         }
-        case "ZodUnion":
-        case "ZodDiscriminatedUnion": {
-          const member = (def.options as z.ZodTypeAny[]).find((o) => wireSchema(o).safeParse(value).success);
+        case "union": {
+          const member = (def.options as z.ZodType[]).find((o) => wireSchema(o).safeParse(value).success);
           if (member) walk(member, value, at);
           return;
         }
@@ -1083,7 +1095,11 @@ describe("S2 the real answer is checked", () => {
     // mention_gone` ("Linkar" on a line that no longer holds the term outside code and links)
     // cerebro-busca-significado C, door 8: `400 terms_not_accepted`, `404 model_not_found`, `409 local_unavailable`,
     // `409 model_in_use` and `409 download_in_progress`
-    expect(raised.size).toBe(94);
+    // cerebro-perguntar, batch A (door 1): `409 ask_in_progress`, `400 folder_outside_index` and `400 unknown_note`
+    // cerebro-entidades-resumos, batch A (doors 3 and 4): `409 entities_disabled`, `409 correction_conflict` and
+    // `409 too_many_corrections`; batch C (door 6): `404 scope_not_found`, `409 empty_scope` and
+    // `409 summary_in_progress`; batch D (door 9): `409 suggestions_in_progress` and `409 nothing_to_read`
+    expect(raised.size).toBe(105);
     expect([...raised.keys()].filter((pair) => pair.includes("<unresolved>"))).toEqual([]);
     expect(raised.has("409 approval_resolved")).toBe(true);
     // The other way: every pair an entry lists as its own is raised somewhere in the tree. A documented answer no code

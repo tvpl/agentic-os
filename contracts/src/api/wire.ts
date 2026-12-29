@@ -26,7 +26,7 @@ export const RunRequestSpecSchema = z.discriminatedUnion("kind", [
     version: z.literal(1),
     kind: z.literal("skill"),
     skillSlug: z.string(),
-    inputs: z.record(z.string()),
+    inputs: z.record(z.string(), z.string()),
     mode: RunModeSchema,
   }),
   z.object({ version: z.literal(1), kind: z.literal("system"), prompt: z.string(), mode: RunModeSchema }),
@@ -170,7 +170,7 @@ export const ApprovalSchema = z.object({
   kind: ApprovalKindSchema,
   description: z.string(),
   /** What the approval is about (a run request, a tool call, a folder): its keys depend on `kind`. */
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   status: z.enum(["pending", "approved", "denied", "expired"]),
   resolvedAt: z.number().nullable(),
   resolvedBy: z.string().nullable(),
@@ -184,7 +184,7 @@ export const NotificationRecordSchema = z.object({
   tone: z.enum(["ok", "warn", "danger", "info"]).nullable(),
   messageKey: z.string().nullable().optional(),
   messageParams: z
-    .record(z.union([z.string(), z.number(), z.boolean()]))
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
     .nullable()
     .optional(),
   title: z.string(),

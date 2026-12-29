@@ -545,7 +545,7 @@ export function registerSystemRoutes(
     const before = ctx.settings();
     // A pinned binary is allowlisted by its path: a new one must be the program the manifest names.
     for (const [id, provider] of Object.entries(patch.providers ?? {})) {
-      if (!provider.binaryPath || provider.binaryPath === before.providers[id]?.binaryPath) continue;
+      if (!provider?.binaryPath || provider.binaryPath === before.providers[id]?.binaryPath) continue;
       requireProvider(ctx, id);
       const { binary } = ctx.providers.manifest(id);
       if (executableName(provider.binaryPath) !== binary) {

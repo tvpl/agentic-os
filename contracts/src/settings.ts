@@ -135,7 +135,7 @@ const NotePathSchema = z.string().min(1).max(4096);
  */
 const BrainNotesSchema = z.object({
   root: NotePathSchema.nullable().catch(null),
-  home: z.record(NotePathSchema).catch({}),
+  home: z.record(z.string(), NotePathSchema).catch({}),
   tabs: z.preprocess(firstOf(BRAIN_NOTES_MAX_TABS), z.array(NotePathSchema)).catch([]),
   active: NotePathSchema.nullable().catch(null),
   sort: z.enum(["name", "updated"]).catch("name"),
@@ -196,7 +196,7 @@ export const SentinelSettingsSchema = z.object({
       /** Quiet period after the last change before the alert + re-index fire. */
       debounceMs: z.number().int().min(1_000).max(600_000).default(30_000),
     })
-    .default({}),
+    .prefault({}),
   /** The same skill (or the same prompt head) failing repeatedly inside the window. */
   repeatedFailure: z
     .object({
@@ -205,14 +205,14 @@ export const SentinelSettingsSchema = z.object({
       threshold: z.number().int().min(2).max(50).default(2),
       windowHours: z.number().int().min(1).max(168).default(24),
     })
-    .default({}),
+    .prefault({}),
   /** An enabled routine whose last run is older than `factor` × its expected interval. */
   silentRoutine: z
     .object({
       enabled: z.boolean().default(true),
       factor: z.number().min(1).max(20).default(2),
     })
-    .default({}),
+    .prefault({}),
   /** New items in a connector's read mapping since the previous hourly check. */
   connectorDelta: z
     .object({
@@ -220,7 +220,7 @@ export const SentinelSettingsSchema = z.object({
       /** Items read per connector per check. */
       maxItems: z.number().int().min(1).max(500).default(50),
     })
-    .default({}),
+    .prefault({}),
   /** "You did this twice — make it a skill?" (Onda 4, item 2). */
   repeatDetector: z
     .object({
@@ -232,7 +232,7 @@ export const SentinelSettingsSchema = z.object({
       /** Jaccard threshold on the normalized token sets. */
       similarity: z.number().min(0.1).max(1).default(0.6),
     })
-    .default({}),
+    .prefault({}),
   /**
    * The notes whose review fell due (.specs/features/cerebro-natureza, door 5): once a day, from the hourly pass, at
    * most one notification. On by default (owner question 2); no model and no network.
@@ -241,7 +241,7 @@ export const SentinelSettingsSchema = z.object({
     .object({
       enabled: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   /**
    * The agent's proposals waiting for review (.specs/features/cerebro-memoria-confiavel, door 11): once a local day, from
    * the hourly pass, one notification when at least one is pending. On by default; no model and no network.
@@ -250,7 +250,7 @@ export const SentinelSettingsSchema = z.object({
     .object({
       enabled: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   /**
    * The weekly review's reminder (.specs/features/cerebro-rituais, door 4): from the first hourly pass at or after
    * `weekday` (0 Sunday to 6 Saturday) at `hour` local time until the week ends on Sunday, one notification a week while
@@ -262,7 +262,7 @@ export const SentinelSettingsSchema = z.object({
       weekday: z.number().int().min(0).max(6).default(5),
       hour: z.number().int().min(0).max(23).default(16),
     })
-    .default({}),
+    .prefault({}),
   /** Short, cheap run that answers a `triage: true` sentinel with ignore/notify/propose. */
   triage: z
     .object({
@@ -273,7 +273,7 @@ export const SentinelSettingsSchema = z.object({
       dailyBudgetUsd: z.number().min(0).default(0.25),
       timeoutMs: z.number().int().min(10_000).max(600_000).default(90_000),
     })
-    .default({}),
+    .prefault({}),
 });
 export type SentinelSettings = z.infer<typeof SentinelSettingsSchema>;
 
@@ -300,7 +300,7 @@ export const ChannelSettingsSchema = z.object({
        */
       allowedUserIds: z.array(z.number().int()).default([]),
     })
-    .default({}),
+    .prefault({}),
   /** Web Push to installed PWAs (VAPID keys live in config/vapid.json, subscriptions in SQLite). */
   push: z
     .object({
@@ -309,7 +309,7 @@ export const ChannelSettingsSchema = z.object({
       /** Contact the push service may use (`mailto:` or `https:`). */
       subject: z.string().default("mailto:mordomo@localhost"),
     })
-    .default({}),
+    .prefault({}),
 });
 export type ChannelSettings = z.infer<typeof ChannelSettingsSchema>;
 
@@ -352,8 +352,8 @@ export const SettingsSchema = z.object({
   securityProfile: SecurityProfile.default("review_before_write"),
   /** One entry per provider id: the builtins always exist (with their defaults), any other id is kept as written. */
   providers: z
-    .record(ProviderId, ProviderSettingsSchema)
-    .default({})
+    .partialRecord(ProviderId, ProviderSettingsSchema)
+    .prefault({})
     .transform(
       (providers): Record<ProviderId, ProviderSettings> & Record<BuiltinProviderId, ProviderSettings> => ({
         claude: ProviderSettingsSchema.parse({}),
@@ -383,9 +383,9 @@ export const SettingsSchema = z.object({
           enabled: z.boolean().default(false),
           port: z.number().int().min(1).max(65535).nullable().default(null),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
   /** Skill registries (Onda 3): https index URLs the marketplace lists and installs from. */
   marketplace: z
     .object({
@@ -401,13 +401,13 @@ export const SettingsSchema = z.object({
         )
         .default([]),
     })
-    .default({}),
+    .prefault({}),
   /** Update check against the public releases (off by default: it is the one outbound request the OS makes on its own). */
   updates: z
     .object({
       check: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   indexedFolders: z.array(IndexedFolderSchema).default([]),
   excludes: z.array(z.string()).default(DEFAULT_EXCLUDES),
   /**
@@ -477,18 +477,27 @@ export const SettingsSchema = z.object({
       /** How long a brokered tool prompt waits for a human before it is denied. */
       toolApprovalTimeoutMs: z.number().int().min(10_000).default(600_000),
     })
-    .default({}),
+    .prefault({}),
   favoriteSkills: z.array(z.string()).default([]),
   /**
    * Slugs of the skills that work on the second brain: a run of one is given `memory/` and a credential of its own
    * for the memory routes of the local API (AD-012). Only the owner changes it (`PUT /api/settings`); it is not a
-   * field of any SKILL.md, which anything that can write the file could set. The default names the four built-in
-   * memory skills (`organize-brain` from cerebro-organizar, AC 9; `dashboard-answer` from cerebro-paineis, door 7); a
-   * home whose settings store another list keeps it.
+   * field of any SKILL.md, which anything that can write the file could set. The default names the seven built-in
+   * memory skills (`organize-brain` from cerebro-organizar, AC 9; `dashboard-answer` from cerebro-paineis, door 7;
+   * `brain-ask` from cerebro-perguntar, door 2; `brain-summarize` and `brain-entities` from cerebro-entidades-resumos,
+   * doors 6 and 9); a home whose settings store another list keeps it.
    */
   memorySkills: z
     .array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/))
-    .default(["recall", "consolidate-memory", "organize-brain", "dashboard-answer"]),
+    .default([
+      "recall",
+      "consolidate-memory",
+      "organize-brain",
+      "dashboard-answer",
+      "brain-ask",
+      "brain-summarize",
+      "brain-entities",
+    ]),
   /** Routine engine defaults (F-BACKEND: routines v2). */
   routines: z
     .object({
@@ -499,7 +508,7 @@ export const SettingsSchema = z.object({
       /** Token a heartbeat run must print to be considered quiet. */
       heartbeatOkToken: z.string().min(1).default("HEARTBEAT_OK"),
     })
-    .default({}),
+    .prefault({}),
   /** Read-only connector data client (F-BACKEND: `GET /api/connectors/:id/data`). */
   connectors: z
     .object({
@@ -517,7 +526,7 @@ export const SettingsSchema = z.object({
        */
       allowedCommands: z.array(z.string()).default([]),
     })
-    .default({}),
+    .prefault({}),
   /** Second-brain memory options (journal injection into the master router, …). */
   memory: z
     .object({
@@ -538,7 +547,7 @@ export const SettingsSchema = z.object({
         .object({
           fixedStructure: z.boolean().default(false),
         })
-        .default({}),
+        .prefault({}),
       /**
        * The guided cleanup of a context or a folder (.specs/features/cerebro-faxina-guiada, amendment 14): a file whose
        * age (or `last_reviewed`) passes `staleDays` is `stale`, one past `largeBytes` is `large-file`. The scan reads
@@ -549,7 +558,7 @@ export const SettingsSchema = z.object({
           staleDays: z.number().int().min(1).max(36_500).default(180),
           largeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(5_242_880),
         })
-        .default({}),
+        .prefault({}),
       /**
        * The periodic reviews (.specs/features/cerebro-natureza, door 5): how long each nature and each `type` holds
        * before a note is due, and how many items the queue shows at a time. A note's own `review_every` wins over
@@ -566,14 +575,14 @@ export const SettingsSchema = z.object({
               relato: ReviewCadenceSchema.default("never"),
               fato: ReviewCadenceSchema.default("never"),
             })
-            .default({}),
+            .prefault({}),
           /** By the note's `type`, compared after `normalizeFieldKey`. */
           byType: z
             .record(z.string().min(1).max(64), ReviewCadenceSchema)
             .default({ status: "30d", conceito: "180d" }),
           maxPerDay: z.number().int().min(1).max(200).default(20),
         })
-        .default({}),
+        .prefault({}),
       /**
        * The weekly review (.specs/features/cerebro-rituais, door 4): how long a project holds before its review is due
        * (`projectEvery`, a note's own `review_every` wins), how many local days of the journal the open loops are read
@@ -586,7 +595,7 @@ export const SettingsSchema = z.object({
           loopsWindowDays: z.number().int().min(7).max(3650).default(90),
           maxItems: z.number().int().min(1).max(200).default(50),
         })
-        .default({}),
+        .prefault({}),
       /**
        * The internal history of `memory/` (.specs/features/cerebro-memoria-confiavel, door 4): above `maxBytes` of stored
        * (deflated) blobs, the oldest versions that are not among the newest 5 of their path are dropped. It writes no
@@ -596,7 +605,7 @@ export const SettingsSchema = z.object({
         .object({
           maxBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(268_435_456),
         })
-        .default({}),
+        .prefault({}),
       /**
        * Semantic search over the notes (.specs/features/cerebro-v2, S4). OFF by default: nothing is embedded, no
        * extension is loaded and no connection is made until the owner turns it on. `hash` is computed in this
@@ -637,7 +646,7 @@ export const SettingsSchema = z.object({
             })
             .optional(),
         })
-        .default({}),
+        .prefault({}),
       /**
        * The recall (.specs/features/cerebro-busca-significado, door 4): abstain when no section answers, follow links up
        * to `hops` levels, stop adding excerpts at `tokenBudget` tokens, and optionally reorder the best `candidates`
@@ -655,19 +664,47 @@ export const SettingsSchema = z.object({
               candidates: z.number().int().min(1).max(50).default(20),
               timeoutMs: z.number().int().min(1000).max(120_000).default(15_000),
             })
-            .default({}),
+            .prefault({}),
+          /**
+           * The personalized PageRank (.specs/features/cerebro-entidades-resumos, door 5): with it on, the recall reorders
+           * the fused files by the links, the related edges and the entities they share, as the caller sees them, and
+           * lets in at most 3 neighbours. Off by default; an unreadable value reads off.
+           */
+          graph: z
+            .object({
+              enabled: z.boolean().default(false),
+            })
+            .prefault({}),
         })
-        .default({}),
+        .prefault({}),
+      /**
+       * The entities of the second brain (.specs/features/cerebro-entidades-resumos, doors 1, 2 and 9): `enabled` lets a
+       * pass of the index write who and what each note names and lets the entity routes answer (off: no row is written,
+       * and the routes answer `409 entities_disabled`); it is CPU of the pass and sends nothing anywhere, so it is on by
+       * default and an unreadable value reads on. `llm.enabled` lets the service start a batch of AI suggestions on its
+       * own (door 9), off by default. `PUT /api/settings` replaces `memory.entities` whole, like the other fields of
+       * `memory`.
+       */
+      entities: z
+        .object({
+          enabled: z.boolean().default(true),
+          llm: z
+            .object({
+              enabled: z.boolean().default(false),
+            })
+            .prefault({}),
+        })
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
   /**
    * Sentinels (Onda 2, item 1): cheap observers that need no LLM. Every
    * sentinel is togglable on its own; `fsWatch` is off by default because a
    * recursive watch over a large tree costs real memory and wakeups.
    */
-  sentinels: SentinelSettingsSchema.default({}),
+  sentinels: SentinelSettingsSchema.prefault({}),
   /** External delivery channels (Onda 2, item 4). Tokens live in the environment, never here. */
-  channels: ChannelSettingsSchema.default({}),
+  channels: ChannelSettingsSchema.prefault({}),
   /**
    * The dashboards (.specs/features/cerebro-paineis, door 5, amendment 16): a refresh from `reminders.at` local time
    * on turns an overdue or due-today task, or a project behind, into a `reminder` in the inbox, once per item per local
@@ -683,9 +720,9 @@ export const SettingsSchema = z.object({
             .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "at: HH:MM, 00:00 to 23:59")
             .default("08:30"),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
 });
 /** The settings document (`config/settings.json`). */
 export type Settings = z.infer<typeof SettingsSchema>;

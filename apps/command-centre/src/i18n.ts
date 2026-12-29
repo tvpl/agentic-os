@@ -272,6 +272,8 @@ const baseEn = {
   "common.back": "Back",
   "common.dismiss": "Dismiss",
   "common.reconnecting": "Live updates disconnected — reconnecting…",
+  "hidden.notice":
+    "Some folders are hidden from this device: what lives in them is not shown in lists or panels.",
   "service.staleTitle": "A newer build of {name} is installed",
   "service.staleBody":
     "The running service started before the current files were written. Restart it to use the new version.",
@@ -829,6 +831,8 @@ const basePtBROwn = {
   "common.back": "Voltar",
   "common.dismiss": "Dispensar",
   "common.reconnecting": "Atualizações ao vivo desconectadas — reconectando…",
+  "hidden.notice":
+    "Há pastas escondidas deste aparelho: o que está nelas não aparece nas listas nem nos painéis.",
   "service.staleTitle": "Há uma versão mais nova do {name} instalada",
   "service.staleBody":
     "O serviço em execução iniciou antes dos arquivos atuais serem gravados. Reinicie para usar a nova versão.",

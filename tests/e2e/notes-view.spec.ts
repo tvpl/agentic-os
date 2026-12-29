@@ -543,6 +543,7 @@ test("C86 the note's header: the path in mono 12px under the title, the actions 
     "Export Markdown",
     "Open in system editor",
     "Copy path",
+    "Ask about this note",
   ]);
 });
 

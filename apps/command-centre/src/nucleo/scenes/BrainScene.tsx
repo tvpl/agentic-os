@@ -119,9 +119,12 @@ import { graphRequest, useBrainSearch, useRelatedFiles } from "../../brain/memor
 import { NatureBadge, NatureSearchFilters, useReviewsDue, type Natureza } from "../../brain/natureza";
 import { useWorkContext } from "../../contexts/useWorkContext";
 import {
+  AskView,
   BrainViewSwitch,
+  EntitiesView,
   NotesView,
   ReviewsView,
+  SummariesView,
   WeeklyView,
   useBrainMode,
   useBrainViewCommands,
@@ -240,6 +243,12 @@ function NotesMode({ brain }: { brain: BrainModeState }) {
           <ReviewsView />
         ) : brain.mode === "weekly" ? (
           <WeeklyView />
+        ) : brain.mode === "ask" ? (
+          <AskView />
+        ) : brain.mode === "entities" ? (
+          <EntitiesView />
+        ) : brain.mode === "summaries" ? (
+          <SummariesView />
         ) : (
           <NotesView onShowInGraph={(id) => brain.go("graph", `?sel=${id}&local=1&hops=1`)} />
         )}
@@ -1760,6 +1769,18 @@ function Constellation({ onClassic, view }: { onClassic: () => void; view: Brain
               setMenuOpen(false);
             }}
             onBake={bake}
+            onAsk={() => {
+              setMenuOpen(false);
+              view.go("ask");
+            }}
+            onEntities={() => {
+              setMenuOpen(false);
+              view.go("entities");
+            }}
+            onSummaries={() => {
+              setMenuOpen(false);
+              view.go("summaries");
+            }}
             onCleanup={() => {
               setMenuOpen(false);
               openCleanup();

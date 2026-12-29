@@ -29,6 +29,20 @@ function framed<T extends { type: RunFrameType }>(frame: T): T & { v: number } {
   return { ...frame, v: currentRunFrameVersion(frame.type) };
 }
 
+/**
+ * The `known` input of a batch of entity suggestions is the names the owner has accepted or rejected (AC 92), handed to the
+ * provider and kept in the run's request; a caller that is not the owner (a paired device) reads the run without it.
+ */
+function withoutKnownNames<T extends { skillSlug?: string | null; request?: unknown }>(
+  run: T,
+  redact: boolean,
+): T {
+  const request = run.request as { kind?: string; inputs?: Record<string, string> } | null | undefined;
+  if (!redact || run.skillSlug !== "brain-entities" || request?.kind !== "skill" || !request.inputs?.known)
+    return run;
+  return { ...run, request: { ...request, inputs: { ...request.inputs, known: "" } } };
+}
+
 export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
   bind(app, "runs.list", async ({ query: q }, req, reply) => {
     // Body stays a plain array (other views depend on it); the total for pagination travels in a header.
@@ -50,9 +64,21 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
     return run;
   };
 
+  /**
+   * `403 folder_hidden` for an action on a run a device is told nothing of (seguranca-execucoes, S3): the refusal says why.
+   * A run that is not there answers as before.
+   */
+  const actionable = (id: string, req: FastifyRequest) => {
+    if (ctx.runs.get(id) && redactorFor(ctx, req.principal)?.hiddenRun(id))
+      throw httpError(403, "This run uses a folder hidden from this device.", "folder_hidden");
+  };
+
   bind(app, "runs.get", async ({ params: { id } }, req) => {
     const run = visibleRun(id, req);
-    return { run, events: ctx.runs.eventsFor(id).map((e) => e.event) };
+    return {
+      run: withoutKnownNames(run, redactorFor(ctx, req.principal) !== null),
+      events: ctx.runs.eventsFor(id).map((e) => e.event),
+    };
   });
 
   /**
@@ -79,6 +105,7 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
     app,
     "runs.children.create",
     async ({ params: { id }, body }, req, reply) => {
+      actionable(id, req);
       const parent = ctx.runs.get(id)!;
       const { prompts, ...shared } = body;
       const cwd = body.cwd ?? parent.cwd;
@@ -136,13 +163,15 @@ export function registerRunRoutes(app: FastifyInstance, ctx: AppContext): void {
     return runFileDiff(ctx, resolved, roots, accessView(ctx, req.principal).settings);
   });
 
-  bind(app, "runs.cancel", async ({ params: { id } }) => {
+  bind(app, "runs.cancel", async ({ params: { id } }, req) => {
+    actionable(id, req);
     const ok = await ctx.execution.cancel(id);
     return { cancelled: ok };
   });
 
   /** Repeat the complete typed request retained with a run. */
   bind(app, "runs.retry", async ({ params: { id }, body: { submissionId } }, req, reply) => {
+    actionable(id, req);
     const started = ctx.execution.retry(
       id,
       { submissionId, startedBy: startedByOf(req) },

@@ -106,6 +106,7 @@ export function silentRoutineAlerts(
       sentinel: "silentRoutine",
       messageParams: {
         name: c.name,
+        routineId: c.id,
         hours,
         interval: formatMs(c.expectedIntervalMs),
         neverRun: c.lastFiredAt === null,

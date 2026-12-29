@@ -62,8 +62,15 @@ const ReviewsStory = lazy(() => import("./reviewsStory"));
 const DashboardsStory = lazy(() => import("./dashboardsStory"));
 /** "Revisão semanal" (cerebro-rituais, C99): through the page's chunk, as it is in the app. */
 const WeeklyStory = lazy(() => import("./weeklyStory"));
+/** "Perguntar" (cerebro-perguntar, C99): through the view's chunk, as it is in the app. */
+const AskStory = lazy(() => import("./askStory"));
 /** "Busca por significado" (cerebro-busca-significado, C134): the Settings block's own module. */
 const SemanticStory = lazy(() => import("./semanticStory"));
+/** "Agentes (MCP)" (cerebro-perguntar, C99): through the Settings tab's chunk, as it is in the app. */
+const AgentsMcpStory = lazy(() => import("./agentsMcpStory"));
+/** "Entidades" and "Resumos" (cerebro-entidades-resumos, C145): through each view's chunk, as it is in the app. */
+const EntitiesStory = lazy(() => import("./entitiesStory"));
+const SummariesStory = lazy(() => import("./summariesStory"));
 
 /* ---------- fixtures (plainly synthetic; the gallery never talks to the API) ---------- */
 const NOW = Date.UTC(2026, 8, 2, 14, 30);
@@ -905,9 +912,33 @@ function Gallery() {
         </Suspense>
       </Story>
 
+      <Story id="ask" title="Perguntar">
+        <Suspense fallback={null}>
+          <AskStory />
+        </Suspense>
+      </Story>
+
       <Story id="semantic" title="Busca por significado">
         <Suspense fallback={null}>
           <SemanticStory />
+        </Suspense>
+      </Story>
+
+      <Story id="agents-mcp" title="Agentes (MCP)">
+        <Suspense fallback={null}>
+          <AgentsMcpStory />
+        </Suspense>
+      </Story>
+
+      <Story id="entities" title="Entidades">
+        <Suspense fallback={null}>
+          <EntitiesStory />
+        </Suspense>
+      </Story>
+
+      <Story id="summaries" title="Resumos">
+        <Suspense fallback={null}>
+          <SummariesStory />
         </Suspense>
       </Story>
 

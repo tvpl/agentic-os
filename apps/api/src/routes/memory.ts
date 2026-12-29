@@ -48,6 +48,7 @@ import {
   readNote,
   hybridRecall,
   recallStats,
+  coMentionEdges,
   recentJournals,
   recordRecall,
   relatedFiles,
@@ -71,6 +72,7 @@ import type { AppContext } from "../context.js";
 import { bind } from "../contract.js";
 import { httpError } from "./common.js";
 import { contextFilter, requireContext } from "./contexts.js";
+import { entityView } from "./entities.js";
 
 /**
  * What a run's own credential reads through the recall and the search (.specs/features/cerebro-contextos, doors 7 and
@@ -95,6 +97,26 @@ function runReach(
     };
   const roots = [ctx.paths.memory, ...contextOkPaths({ paths: ctx.paths, settings }, context)];
   return { scope: homeReadScope(ctx.paths.home, roots, settings.excludes), context: context.id };
+}
+
+/**
+ * One read of an agent (cerebro-perguntar, door 7): the principal `mcp` (its client) or a run's own credential
+ * (`run:<provider>`) adds the call and the paths it was given to `agents.usage`; the owner and a device add nothing.
+ */
+export function recordAgentRead(
+  ctx: AppContext,
+  req: FastifyRequest,
+  tool: string,
+  paths: readonly string[],
+): void {
+  const principal = req.principal;
+  const client =
+    principal?.kind === "mcp"
+      ? principal.client
+      : principal?.kind === "run"
+        ? `run:${ctx.runs.get(principal.runId)?.provider ?? "desconhecido"}`
+        : null;
+  if (client !== null) ctx.agentUsage.record({ tool, client, paths });
 }
 
 /**
@@ -272,6 +294,12 @@ export function registerMemoryRoutes(app: FastifyInstance, ctx: AppContext): voi
       { ...filters, ...natureFilters(q), query: q.q, allow, ...(index ? { index } : {}) },
       mode ?? "auto",
     );
+    recordAgentRead(
+      ctx,
+      req,
+      "search",
+      hits.map((h) => h.path),
+    );
     // Anyone but the owner is given the score of a hit's place in the list, never the bm25 of the whole index (amendment 4).
     return view.audience === null ? hits : rankScored(hits);
   });
@@ -309,10 +337,22 @@ export function registerMemoryRoutes(app: FastifyInstance, ctx: AppContext): voi
     return related;
   });
 
-  bind(app, "memory.links", async ({ query: { id } }, req) => {
+  bind(app, "memory.links", async ({ query: { id, p } }, req) => {
+    // The file by its id or by its path (cerebro-perguntar, door 4: the MCP's `links`), exactly one of them; a path is
+    // absolute or relative to memory/, and one that names no index row is a file that is not there.
+    if ((id === undefined) === (p === undefined))
+      throw httpError(400, "Name the file by exactly one of id and p.", "validation");
+    const fileId =
+      id ??
+      (
+        ctx.db.prepare("SELECT id FROM files WHERE path = ?").get(path.resolve(ctx.paths.memory, p!)) as
+          { id: number } | undefined
+      )?.id;
+    if (fileId === undefined) throw httpError(404, "File not found", "not_found");
     // Rows are judged by today's policy as they are read: a stale row under a private path is not a file here.
-    const links = linksOf(ctx.db, id, accessView(ctx, req.principal).rowFilter());
+    const links = linksOf(ctx.db, fileId, accessView(ctx, req.principal).rowFilter());
     if (!links) throw httpError(404, "File not found", "not_found");
+    recordAgentRead(ctx, req, "links", [links.file.path]);
     return links;
   });
 
@@ -383,12 +423,16 @@ export function registerMemoryRoutes(app: FastifyInstance, ctx: AppContext): voi
 
   bind(app, "memory.note", async ({ query: { p } }, req) => {
     const view = accessView(ctx, req.principal);
-    const device = view.audience === "devices";
-    if (device && view.hidden(p)) throw hiddenFromDevice("note");
+    // A device, and the MCP's `note_read` reading as agents (cerebro-perguntar, door 5), are told the same of a note
+    // hidden from them as of one that is not there.
+    const audience = view.audience !== null;
+    if (audience && view.hidden(p)) throw hiddenFromDevice("note");
     try {
-      return readNote({ ...noteContext(), settings: view.settings }, p);
+      const note = readNote({ ...noteContext(), settings: view.settings }, p);
+      recordAgentRead(ctx, req, "note_read", [note.path]);
+      return note;
     } catch (err) {
-      if (device && (err as NodeJS.ErrnoException).code === "ENOENT") throw hiddenFromDevice("note");
+      if (audience && (err as NodeJS.ErrnoException).code === "ENOENT") throw hiddenFromDevice("note");
       if ((err as NodeJS.ErrnoException).code === "ENOENT")
         throw httpError(404, "The note does not exist.", "note_missing");
       throw err;
@@ -537,8 +581,19 @@ export function registerMemoryRoutes(app: FastifyInstance, ctx: AppContext): voi
       semantic: ctx.semantic,
       local: ctx.localModels,
       ...(q.rerank === false ? { rerank: false } : {}),
+      // The graph, while it is on (cerebro-entidades-resumos, door 5): the caller's related edges and entities.
+      graph: {
+        relatedTable: relatedTableOf(req),
+        coMentions: () => coMentionEdges(entityView(ctx, view).entities),
+      },
     });
     if (q.record !== false) recordRecall(ctx.db, result);
+    recordAgentRead(
+      ctx,
+      req,
+      "recall",
+      result.answerContext.map((c) => c.path),
+    );
     // Anyone but the owner is given scores by place in each list (amendment 4).
     return view.audience === null
       ? result
@@ -575,8 +630,9 @@ export function registerMemoryRoutes(app: FastifyInstance, ctx: AppContext): voi
 
   bind(app, "memory.journal.append", async ({ body }, req) => {
     const run = req.principal?.kind === "run";
-    // A run's credential writes the journal only where agents may write (cerebro-memoria-confiavel, door 12).
-    if (run) {
+    // A run's credential, and `mordomo mcp`, write the journal only where agents may write (cerebro-memoria-confiavel,
+    // door 12; seguranca-execucoes, S4).
+    if (run || req.principal?.kind === "mcp") {
       const view = accessView(ctx, req.principal);
       const day = journalPath(ctx.paths, body.date ?? localDateString());
       const level = [journalDir(ctx.paths), day].map((p) => view.access.level(p, "agents"));

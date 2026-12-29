@@ -35,27 +35,29 @@ function droppedKeys(parsed: unknown, wire: unknown, at: string, out: string[]):
   }
 }
 
-const pathOf = (path: ReadonlyArray<string | number>): string =>
-  `$${path.map((p) => (typeof p === "number" ? `[${p}]` : `.${p}`)).join("")}`;
+const pathOf = (path: ReadonlyArray<PropertyKey>): string =>
+  `$${path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("")}`;
 
 /** What is wrong, without the value that was wrong: a problem is logged and answered, and a body may hold private text. */
-function describe(issue: z.ZodIssue): string {
+function describe(issue: z.core.$ZodIssue): string {
   switch (issue.code) {
-    case "invalid_type":
-      return `expected ${issue.expected}, received ${issue.received}`;
-    case "invalid_enum_value":
-      return "not one of the allowed values";
-    case "invalid_literal":
-      return "not the literal value the contract names";
+    case "invalid_type": {
+      // zod names the type it received, never the value
+      const named = /received (\w+)$/.exec(issue.message)?.[1];
+      const received = named ?? (issue.message === "Required" ? "undefined" : "something else");
+      return `expected ${issue.expected}, received ${received}`;
+    }
+    case "invalid_value":
+      return issue.values.length === 1
+        ? "not the literal value the contract names"
+        : "not one of the allowed values";
     case "invalid_union": {
       // The member that came closest says what is missing, which is what whoever reads this needs to fix.
-      const closest = [...issue.unionErrors].sort((a, b) => a.issues.length - b.issues.length)[0]?.issues[0];
+      const closest = [...issue.errors].sort((a, b) => a.length - b.length)[0]?.[0];
       return closest
         ? `matches no member of the union (closest: ${pathOf(closest.path)}: ${describe(closest)})`
         : "matches no member of the union";
     }
-    case "invalid_union_discriminator":
-      return "matches no member of the union";
     case "unrecognized_keys":
       return "has keys the contract does not name";
     default:

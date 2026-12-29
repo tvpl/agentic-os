@@ -527,7 +527,10 @@ describe("C59 who may call the eight routes", () => {
     const now = lists(fs.readFileSync(path.join(repoRoot, "apps", "api", "src", "server.ts"), "utf8"));
     expect(now[0]!.length).toBeGreaterThan(3);
     expect(now[1]!.length).toBeGreaterThan(0);
-    expect(now).toEqual(lists(atBase("apps/api/src/server.ts")));
+    // cerebro-entidades-resumos, batch B (door 4): a run's rc_ reads the two entity routes, as agents read
+    const ENTITY_READS = ["GET /api/memory/entities", "GET /api/memory/entities/:key"];
+    const atFeatureBase = lists(atBase("apps/api/src/server.ts"));
+    expect(now).toEqual([[...atFeatureBase[0]!, ...ENTITY_READS].sort(), atFeatureBase[1]]);
     for (const list of now)
       expect(list.filter((r) => KEYS.includes(r) || r.includes("/dashboards"))).toEqual([]);
   }, 120_000);
@@ -555,9 +558,13 @@ describe("C60 the eight routes in docs/security.md", () => {
     // cerebro-memoria-confiavel's two reads and one write of the history of memory/, and its two reads and two writes
     // of the review inbox, and its export and import of a folder; and cerebro-rituais' list and loop decisions of the
     // weekly review and its POST /api/memory/tasks, and the week's archive and finish, and its unlinked mentions and
-    // "Linkar"; and cerebro-busca-significado's two embedder routes)
-    expect(Number(/^\| `content` \((\d+)\)/.exec(rowOf("content"))?.[1])).toBe(32 + 2 + 2 + 1);
-    expect(Number(/^\| `owner` \((\d+)\)/.exec(rowOf("owner"))?.[1])).toBe(81 + 1 + 2 + 2 + 3 + 2 + 1 + 2);
+    // "Linkar"; and cerebro-busca-significado's two embedder routes; and cerebro-perguntar's three ask routes and its
+    // GET /api/mcp; and cerebro-entidades-resumos' entities and one entity, and its corrections, and its summaries and
+    // one summary, and a summary's start, and its suggestions and a batch's start)
+    expect(Number(/^\| `content` \((\d+)\)/.exec(rowOf("content"))?.[1])).toBe(32 + 2 + 2 + 1 + 2 + 2);
+    expect(Number(/^\| `owner` \((\d+)\)/.exec(rowOf("owner"))?.[1])).toBe(
+      81 + 1 + 2 + 2 + 3 + 2 + 1 + 2 + 3 + 1 + 1 + 1 + 2,
+    );
     const base = atBase("docs/security.md");
     const baseRow = (scope: string) => base.split("\n").find((l) => l.startsWith(`| \`${scope}\` (`)) ?? "";
     expect(Number(/\((\d+)\)/.exec(baseRow("content"))?.[1])).toBe(30);
