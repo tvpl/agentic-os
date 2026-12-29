@@ -471,15 +471,15 @@ for (const shell of SHELLS)
  * so that it cannot pass without the header narrowing past the limits (owner decision of 19/11/2026,
  * `## Correções da rodada 2`).
  */
-const STATE_FITS = { Desligada: 243.78125, Ligada: 222.640625 } as const;
-const BUTTON_FITS = { Desligada: 347.515625, Ligada: 305.015625 } as const;
+const STATE_FITS = { Desligada: 209.390625, Ligada: 191.671875 } as const;
+const BUTTON_FITS = { Desligada: 302.40625, Ligada: 267.21875 } as const;
 const LAYOUT_CHANGES: Record<Shell, number[]> = { moldura: [1308, 899, 736], nucleo: [780, 760, 680] };
 const NARROWEST: Record<Shell, number> = { moldura: 170, nucleo: 226 };
 /** A realistic indexed folder, in place of the e2e home's own, whose length is that of the checkout's path. */
 const SHORT_FOLDER = "/Users/ana/Notas";
 
 for (const shell of SHELLS)
-  test(`C141 ${shell}: with a short folder path, every px from 1 440 down to 300, on and off, the state sits to the right of the title on its line while the header is at least 243.78 px (Desligada) or 222.64 px (Ligada) and the button after it while it is at least 347.52 or 305.02 px; below each, the item wraps`, async ({
+  test(`C141 ${shell}: with a short folder path, every px from 1 440 down to 300, on and off, the state sits to the right of the title on its line while the header is at least 209.39 px (Desligada) or 191.67 px (Ligada) and the button after it while it is at least 302.41 or 267.22 px; below each, the item wraps`, async ({
     page,
   }) => {
     test.setTimeout(300_000);
@@ -495,6 +495,12 @@ for (const shell of SHELLS)
       else await open(page, shell, "dark", 1440);
       await expect(page.locator(`${BLOCK} .ss-head .ss-state`)).toHaveText(word);
       await expect(page.locator(".folder-row .mono")).toHaveText([SHORT_FOLDER]);
+      // The widths below are exact, so they are measured in a face the app ships, not in whatever the machine has.
+      await page.addStyleTag({ content: `* { font-family: "Rajdhani" !important; }` });
+      await page.evaluate(async () => {
+        await document.fonts.load('600 16px "Rajdhani"');
+        await document.fonts.ready;
+      });
       const heads = new Set<number>();
       const changes: number[] = [];
       let columns = 2;
