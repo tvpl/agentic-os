@@ -386,6 +386,6 @@ describe("C132 the export folder's local minute", () => {
     expect(new Date(manifest.exportedAt as number).getMinutes()).toBe(30);
     const second = await exportAt(NOW + 25_000);
     expect(second.status, JSON.stringify(second.body)).toBe(200);
-    expect(second.body.path).toBe(`${out}-2`);
+    expect(fs.realpathSync(second.body.path as string)).toBe(`${out}-2`);
   });
 });

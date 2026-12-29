@@ -110,7 +110,8 @@ export function resolveFolderAccess(env: FolderAccessEnv): FolderAccess {
       entries.push({
         path: e.path,
         real,
-        spellings: [...new Set(real !== null ? [real, lexical] : [lexical])],
+        // A folder not there yet is also spelled as its ancestors resolve: the index compares real paths.
+        spellings: [...new Set([real ?? realpathLenient(lexical), lexical])],
         ...levels,
         all: false,
       });

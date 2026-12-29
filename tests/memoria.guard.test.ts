@@ -603,8 +603,12 @@ describe("C69 the run manager refuses guard/ as a device's working folder at eac
     expect(() => w.ctx.runs.create(input("device:d1"))).toThrow(
       /Only the owner may start a run in the guard/,
     );
-    expect(w.ctx.runs.create(input("owner")).cwd).toBe(path.join(w.home, "guard"));
-    expect(w.ctx.runs.create(input(null)).cwd).toBe(path.join(w.home, "guard"));
+    // the path may name the home through a link (macOS: /var is /private/var), and guard/ need not exist: the home is
+    // compared as it resolves
+    const named = (cwd: string) => path.join(fs.realpathSync(path.dirname(cwd)), path.basename(cwd));
+    const guard = path.join(fs.realpathSync(w.home), "guard");
+    expect(named(w.ctx.runs.create(input("owner")).cwd!)).toBe(guard);
+    expect(named(w.ctx.runs.create(input(null)).cwd!)).toBe(guard);
   });
 
   it("C69 assertFolderAccess refuses it before anything is made, and the launch refuses a stored run whose asker is a device", async () => {

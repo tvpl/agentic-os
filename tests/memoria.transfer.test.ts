@@ -121,7 +121,7 @@ describe("C132 an export and its manifest", () => {
     // the same minute again: -2
     const again = await exportAt(projetos, at + 20_000);
     expect(again.status, JSON.stringify(again.body)).toBe(200);
-    expect(again.body.path).toBe(`${out}-2`);
+    expect(fs.realpathSync(again.body.path as string)).toBe(`${out}-2`);
     expect(filesUnder(`${out}-2`)).toEqual(filesUnder(out));
 
     // an enabled indexed folder exports the same way
@@ -296,7 +296,7 @@ describe("C135 an import", () => {
     fs.rmSync(target, { recursive: true });
     const named = await w.call("POST", "/api/memory/import", { sourceDir: vault, folder: "Vault Antigo!" });
     expect(named.status, JSON.stringify(named.body)).toBe(200);
-    expect(named.body.folder).toBe(target);
+    expect(fs.realpathSync(named.body.folder as string)).toBe(target);
 
     // no folder: the source's own name, by the slug rule
     const meu = path.join(root, "Meu Vault");
