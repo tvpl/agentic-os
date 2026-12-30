@@ -259,7 +259,8 @@ describe("contexts.ts at its own layer: the block a run of a context begins with
     const block = contextPromptBlock(env, context);
     expect(block).toContain(brief);
     expect(block).toContain(`${"a".repeat(1999)}Z`);
-    expect(block).not.toContain(`Zb`);
+    // the cut itself: "Zb" alone also turns up in a temporary folder's random name
+    expect(block).not.toContain(`${"a".repeat(1999)}Zb`);
   });
 
   it("C21 own layer: SkillCatalog.buildRunPrompt puts the context block before everything else, and without one starts as before", () => {
